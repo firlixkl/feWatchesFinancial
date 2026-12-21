@@ -26,6 +26,7 @@ const EXPENSE_TYPES = ['Herramientas', 'Consumibles', 'Suscripciones', 'Material
 const DEFAULT_SETTINGS = {
   hourlyRate: 10,
   platforms: ['Wallapop', 'Vinted', 'eBay', 'Chrono24', 'Todocoleccion', 'Milanuncios', 'Mercadillo', 'Particular', 'Tienda', 'Otro'],
+  conditions: ['Nuevo', 'Como nuevo', 'Muy bueno', 'Bueno', 'Aceptable', 'Para revisar', 'No funciona', 'Para piezas'],
   lastExport: null,
 };
 
@@ -93,6 +94,7 @@ const num = v => { const n = parseFloat(String(v ?? '').replace(',', '.')); retu
 const numOrNull = v => (v === '' || v == null) ? null : num(v);
 const fmtEUR = new Intl.NumberFormat('es-ES', { style: 'currency', currency: 'EUR', minimumFractionDigits: 0, maximumFractionDigits: 2 });
 const eur = v => fmtEUR.format(Math.round((v || 0) * 100) / 100);
+const neg0 = v => (v > 0.005 ? '−' : '') + eur(v);
 const eurSigned = v => (v > 0 ? '+' : '') + eur(v);
 const cls = v => v > 0.005 ? 'pos' : v < -0.005 ? 'neg' : '';
 const today = () => new Date().toISOString().slice(0, 10);
@@ -308,7 +310,7 @@ async function openWatch(id) {
           <div class="row total"><span>Total invertido</span><span class="num">${eur(c.total)}</span></div>
           ${w.status === 'vendido' ? `
             <div class="row"><span>Precio de venta</span><span class="num">${eur(num(w.salePrice))}</span></div>
-            ${c.saleCosts ? `<div class="row"><span>Comisión y envío de la venta</span><span class="num">−${eur(c.saleCosts)}</span></div>` : ''}
+            ${c.saleCosts ? `<div class="row"><span>Comisión y envío de la venta</span><span class="num">${neg0(c.saleCosts)}</span></div>` : ''}
             <div class="row total"><span>Beneficio</span><span class="num ${cls(c.profit)}">${eurSigned(c.profit)} · ${pct(c.roi)}</span></div>`
           : w.status === 'devuelto' ? `
             <div class="row"><span>Reembolso recibido</span><span class="num">${eur(c.income)}</span></div>
@@ -385,42 +387,107 @@ function closeWatch() {
 function refresh() { openWatchId ? openWatch(openWatchId) : render(); }
 
 // ───────────────────────── Formularios ─────────────────────────
-function sheet(html, onSubmit, onReady) {
+let currentSheet = null;
+// Cierra la hoja abierta (botón atrás, tocar fuera, Cancelar). Si tiene «guard», pregunta antes.
+function requestCloseSheet() {
+  if (!currentSheet) return true;
+  if (currentSheet.guard && !currentSheet.guard()) return false;
+  currentSheet.close(true);
+  return true;
+}
+function sheet(html, onSubmit, onReady, opts = {}) {
   const sh = $('#sheet');
   const panel = $('.sheet-panel', sh);
   panel.innerHTML = html;
   sh.hidden = false;
-  const close = () => { sh.hidden = true; panel.innerHTML = ''; };
-  $('.sheet-backdrop', sh).onclick = close;
-  $$('[data-close]', panel).forEach(b => b.onclick = close);
+  const close = (cancelled) => { sh.hidden = true; panel.innerHTML = ''; currentSheet = null; if (cancelled && opts.onCancel) opts.onCancel(); };
+  currentSheet = { close, guard: opts.guard };
+  $('.sheet-backdrop', sh).onclick = requestCloseSheet;
+  $$('[data-close]', panel).forEach(b => b.onclick = requestCloseSheet);
+  wirePickers(panel);
   const form = $('form', panel);
   if (form) form.onsubmit = async e => {
     e.preventDefault();
     const data = Object.fromEntries(new FormData(form));
     $$('input[type=checkbox]', form).forEach(cb => data[cb.name] = cb.checked);
     const r = await onSubmit(data, form);
-    if (r !== false) close();
+    if (r !== false) close(false);
   };
   onReady && onReady(panel, close);
   return close;
 }
-const platformList = () => `<datalist id="platforms">${S.settings.platforms.map(p => `<option value="${esc(p)}">`).join('')}</datalist>`;
+const platformList = () => '';
+// Desplegables con la opción de añadir uno nuevo (las listas se guardan en Ajustes)
+function pickerOptions(list) {
+  if (list === 'platforms') {
+    const used = S.watches.flatMap(w => [w.purchasePlatform, w.salePlatform, w.listedPlatform]).concat(S.lots.map(l => l.platform));
+    return [...new Set([...S.settings.platforms, ...used.filter(Boolean)])];
+  }
+  return [...new Set([...S.settings.conditions, ...S.watches.map(w => w.condition).filter(Boolean)])];
+}
+function picker(name, label, value, list, full = false) {
+  const opts = pickerOptions(list);
+  if (value && !opts.includes(value)) opts.push(value);
+  return `<label class="${full ? 'full' : ''}">${label}<select name="${name}" data-list="${list}">
+    <option value="">—</option>${opts.map(o => `<option ${o === value ? 'selected' : ''}>${esc(o)}</option>`).join('')}
+    <option value="__new">➕ Añadir otro…</option></select></label>`;
+}
+const platformSel = (name, label, value, full) => picker(name, label, value, 'platforms', full);
+function wirePickers(root) {
+  root.addEventListener('focusin', e => { if (e.target.matches && e.target.matches('select[data-list]')) e.target.dataset.prev = e.target.value; });
+  root.addEventListener('change', async e => {
+    const sel = e.target;
+    if (!sel.matches || !sel.matches('select[data-list]') || sel.value !== '__new') return;
+    const list = sel.dataset.list;
+    const v = (prompt(list === 'platforms' ? 'Nombre del sitio (p. ej. Wallapop):' : 'Nuevo estado físico:') || '').trim();
+    if (!v) { sel.value = sel.dataset.prev || ''; return; }
+    if (!S.settings[list].includes(v)) { S.settings[list].push(v); await saveSettings(); }
+    let opt = [...sel.options].find(o => o.value === v);
+    if (!opt) { opt = new Option(v, v); sel.insertBefore(opt, sel.querySelector('option[value="__new"]')); }
+    sel.value = v;
+    sel.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+}
 const input = (name, label, v, attrs = '', full = false) =>
   `<label class="${full ? 'full' : ''}">${label}<input name="${name}" value="${esc(v ?? '')}" ${attrs}></label>`;
 const money = (name, label, v, full) => input(name, label, v, 'inputmode="decimal" placeholder="0"', full);
 const buttons = (ok = 'Guardar') => `<div class="btnrow"><button type="button" class="btn" data-close>Cancelar</button><button class="btn primary">${ok}</button></div>`;
 
-function watchForm(w) {
-  const isNew = !w;
-  w = w ? structuredClone(w) : { id: uid(), createdAt: Date.now(), status: 'comprado', purchaseDate: today(), photos: [], history: [] };
-  let photos = [...(w.photos || [])];
-  let cover = w.coverId || photos[0] || null;
-  const newPhotos = [];
+// Borrador del formulario: se guarda mientras escribes, para no perder nada si Android
+// cierra la app al abrir la cámara o al cambiar de aplicación.
+const DRAFT_KEY = 'fewatches-draft';
+const getDraft = () => { try { return JSON.parse(localStorage.getItem(DRAFT_KEY)); } catch { return null; } };
+const clearDraft = () => localStorage.removeItem(DRAFT_KEY);
+function readForm(form) {
+  const data = Object.fromEntries(new FormData(form));
+  $$('input[type=checkbox]', form).forEach(cb => data[cb.name] = cb.checked);
+  for (const k in data) if (data[k] === '__new') data[k] = '';
+  return data;
+}
+
+function watchForm(w, draft) {
+  const isNew = draft ? draft.isNew : !w;
+  if (draft) w = draft.w;
+  else w = w ? structuredClone(w) : { id: uid(), createdAt: Date.now(), status: 'comprado', purchaseDate: today(), photos: [], history: [] };
+  let photos = draft ? [...draft.photos] : [...(w.photos || [])];
+  let cover = draft ? draft.cover : (w.coverId || photos[0] || null);
+  const newIds = draft ? [...draft.newIds] : [];   // fotos añadidas en esta edición (ya guardadas en el móvil)
+  let dirty = !!draft;
   const lotOpts = S.lots.map(l => `<option value="${l.id}" ${w.lotId === l.id ? 'selected' : ''}>${esc(l.name)} (${eur(lotCost(l))})</option>`).join('');
+  let formEl;
+  const saveDraft = () => {
+    dirty = true;
+    const data = formEl ? readForm(formEl) : {};
+    localStorage.setItem(DRAFT_KEY, JSON.stringify({ isNew, w: { ...w, ...data }, photos, cover, newIds, at: Date.now() }));
+  };
   sheet(`
     <h2>${isNew ? 'Nuevo reloj' : 'Editar reloj'}</h2>
     <form class="form" autocomplete="off">
-      <div class="full"><div class="small muted">Fotos (la marcada es la portada; toca una para elegirla)</div><div class="photos-edit" id="pe"></div></div>
+      <div class="full"><div class="small muted">Fotos (la marcada es la portada; toca una para elegirla)</div><div class="photos-edit" id="pe"></div>
+        <div class="btnrow" style="margin-top:8px">
+          <label class="btn" style="text-align:center">📷 Hacer foto<input type="file" accept="image/*" capture="environment" data-cam hidden></label>
+          <label class="btn" style="text-align:center">🖼️ Galería<input type="file" accept="image/*" multiple data-gal hidden></label>
+        </div></div>
       ${input('brand', 'Marca', w.brand, 'list="brands" placeholder="Seiko, Omega…"')}
       ${input('model', 'Modelo', w.model, 'placeholder="Seamaster, 5…"')}
       ${input('reference', 'Referencia', w.reference)}
@@ -428,7 +495,7 @@ function watchForm(w) {
       ${input('year', 'Año', w.year, 'inputmode="numeric" placeholder="aprox."')}
       ${input('caliber', 'Calibre', w.caliber)}
       <label>Movimiento<select name="movement">${['', 'Automático', 'Manual', 'Cuarzo', 'Mecacuarzo', 'Otro'].map(m => `<option ${w.movement === m ? 'selected' : ''}>${m}</option>`).join('')}</select></label>
-      ${input('condition', 'Estado físico', w.condition, 'placeholder="Bueno, para revisar…"')}
+      ${picker('condition', 'Estado físico', w.condition, 'conditions')}
       ${input('size', 'Diámetro', w.size, 'placeholder="38 mm"')}
       ${input('material', 'Material', w.material, 'placeholder="Acero, chapado…"')}
       <label class="check"><input type="checkbox" name="box" ${w.box ? 'checked' : ''}> Trae caja</label>
@@ -439,47 +506,60 @@ function watchForm(w) {
       ${money('purchasePrice', 'Precio de compra (€)', w.purchasePrice)}
       ${money('purchaseShipping', 'Envío de la compra (€)', w.purchaseShipping)}
       ${input('purchaseDate', 'Fecha de compra', w.purchaseDate, 'type="date"')}
-      ${input('purchasePlatform', 'Dónde lo compré', w.purchasePlatform, 'list="platforms"')}
+      ${platformSel('purchasePlatform', 'Dónde lo compré', w.purchasePlatform)}
       ${input('seller', 'Vendedor (opcional)', w.seller, '', true)}
       <div class="sep">Venta</div>
       ${money('targetPrice', 'Precio objetivo (€)', w.targetPrice)}
       <label>Estado<select name="status">${Object.entries(STATUSES).map(([k, v]) => `<option value="${k}" ${w.status === k ? 'selected' : ''}>${v.label}</option>`).join('')}</select></label>
       <label class="full">Notas<textarea name="notes" placeholder="Qué le pasa, qué le he hecho, ideas…">${esc(w.notes || '')}</textarea></label>
-      ${platformList()}
       <datalist id="brands">${[...new Set(S.watches.map(x => x.brand).filter(Boolean))].map(b => `<option value="${esc(b)}">`).join('')}</datalist>
       <div class="full">${buttons(isNew ? 'Añadir reloj' : 'Guardar')}</div>
     </form>`,
-    async data => {
-      const prevStatus = w.status;
+    async () => {
+      const data = readForm(formEl);
+      const before = S.watches.find(x => x.id === w.id);
+      const prevStatus = before ? before.status : w.status;
       Object.assign(w, data, { lotId: data.lotId || null });
-      for (const p of newPhotos) if (photos.includes(p.id)) await dbPut('photos', p);
-      for (const old of (S.watches.find(x => x.id === w.id)?.photos || [])) if (!photos.includes(old)) { await dbDel('photos', old); photoURL.delete(old); }
+      for (const old of (before?.photos || [])) if (!photos.includes(old)) { await dbDel('photos', old); photoURL.delete(old); }
+      for (const id of newIds) if (!photos.includes(id)) { await dbDel('photos', id); photoURL.delete(id); }
       w.photos = photos; w.coverId = photos.includes(cover) ? cover : photos[0] || null;
       if (!isNew && prevStatus !== w.status) (w.history ||= []).push({ date: today(), status: w.status });
       await save('watches', w);
+      clearDraft();
       toast(isNew ? 'Reloj añadido' : 'Guardado');
       if (isNew) { render(); openWatch(w.id); } else refresh();
     },
     panel => {
+      formEl = $('form', panel);
+      formEl.addEventListener('input', saveDraft);
+      formEl.addEventListener('change', saveDraft);
       const pe = $('#pe', panel);
+      const addFiles = async files => {
+        for (const f of files) {
+          const blob = await compressImage(f);
+          const p = { id: uid(), watchId: w.id, blob };
+          await dbPut('photos', p);            // se guarda ya, por si Android recarga la app
+          newIds.push(p.id); photos.push(p.id);
+          if (!cover) cover = p.id;
+        }
+        saveDraft(); drawPhotos();
+      };
+      $('[data-cam]', panel).onchange = ev => { addFiles([...ev.target.files]); ev.target.value = ''; };
+      $('[data-gal]', panel).onchange = ev => { addFiles([...ev.target.files]); ev.target.value = ''; };
       const drawPhotos = async () => {
-        pe.innerHTML = photos.map(p => `<div class="p ${p === cover ? 'cover' : ''}" data-photo="${p}" data-pick="${p}"><button type="button" data-rm="${p}">✕</button></div>`).join('')
-          + `<label class="add">＋<input type="file" accept="image/*" multiple hidden></label>`;
-        for (const p of newPhotos) if (!photoURL.has(p.id)) photoURL.set(p.id, URL.createObjectURL(p.blob));
+        pe.innerHTML = photos.map(p => `<div class="p ${p === cover ? 'cover' : ''}" data-photo="${p}" data-pick="${p}"><button type="button" data-rm="${p}">✕</button></div>`).join('');
         await fillPhotos(pe);
-        $('input[type=file]', pe).onchange = async ev => {
-          for (const f of ev.target.files) {
-            const blob = await compressImage(f);
-            const p = { id: uid(), watchId: w.id, blob };
-            newPhotos.push(p); photos.push(p.id);
-            if (!cover) cover = p.id;
-          }
-          drawPhotos();
-        };
-        $$('[data-rm]', pe).forEach(b => b.onclick = ev => { ev.stopPropagation(); photos = photos.filter(x => x !== b.dataset.rm); if (cover === b.dataset.rm) cover = photos[0] || null; drawPhotos(); });
-        $$('[data-pick]', pe).forEach(b => b.onclick = () => { cover = b.dataset.pick; drawPhotos(); });
+        $$('[data-rm]', pe).forEach(b => b.onclick = ev => { ev.stopPropagation(); photos = photos.filter(x => x !== b.dataset.rm); if (cover === b.dataset.rm) cover = photos[0] || null; saveDraft(); drawPhotos(); });
+        $$('[data-pick]', pe).forEach(b => b.onclick = () => { cover = b.dataset.pick; saveDraft(); drawPhotos(); });
       };
       drawPhotos();
+    },
+    {
+      guard: () => !dirty || confirm('¿Salir sin guardar? Se perderán los cambios de este reloj.'),
+      onCancel: async () => {
+        clearDraft();
+        for (const id of newIds) { await dbDel('photos', id); photoURL.delete(id); }
+      },
     });
 }
 
@@ -589,7 +669,7 @@ function statusForm(w) {
     panel => {
       const sel = $('#stSel', panel), ex = $('#stExtra', panel);
       const draw = () => {
-        ex.innerHTML = sel.value === 'a_la_venta' ? `<div class="form">${money('listedPrice', 'Precio publicado (€)', w.listedPrice || w.targetPrice)}${input('listedPlatform', 'Plataforma', w.listedPlatform, 'list="platforms"')}</div>`
+        ex.innerHTML = sel.value === 'a_la_venta' ? `<div class="form">${money('listedPrice', 'Precio publicado (€)', w.listedPrice || w.targetPrice)}${platformSel('listedPlatform', 'Plataforma', w.listedPlatform)}</div>`
           : sel.value === 'devuelto' ? `<div class="form">${money('refundAmount', 'Dinero que me devolvieron (€)', w.refundAmount, true)}<div class="hint">Para cuando devuelves un reloj a quien te lo vendió.</div></div>`
           : sel.value === 'para_piezas' ? `<div class="hint">Se da por cerrado y su coste cuenta como pérdida (lo usas de donante).</div>`
           : sel.value === 'vendido' ? `<div class="hint">Al guardar se abre el formulario de venta.</div>` : '';
@@ -605,7 +685,7 @@ function sellForm(w) {
     <form class="form">
       ${money('salePrice', 'Precio de venta (€)', w.salePrice || w.listedPrice || '')}
       ${input('saleDate', 'Fecha de venta', w.saleDate || today(), 'type="date"')}
-      ${input('salePlatform', 'Dónde lo vendí', w.salePlatform || w.listedPlatform, 'list="platforms"')}
+      ${platformSel('salePlatform', 'Dónde lo vendí', w.salePlatform || w.listedPlatform)}
       ${input('buyer', 'Comprador (opcional)', w.buyer)}
       ${money('saleCommission', 'Comisión de la plataforma (€)', w.saleCommission)}
       ${money('saleShipping', 'Envío que pagué yo (€)', w.saleShipping)}
@@ -668,7 +748,7 @@ function lotForm(lot) {
       ${money('price', 'Precio del lote (€)', lot.price)}
       ${money('shipping', 'Envío (€)', lot.shipping)}
       ${input('date', 'Fecha', lot.date, 'type="date"')}
-      ${input('platform', 'Dónde lo compré', lot.platform, 'list="platforms"')}
+      ${platformSel('platform', 'Dónde lo compré', lot.platform)}
       ${isNew ? `${input('count', 'Crear ya relojes vacíos (nº)', '2', 'inputmode="numeric"', true)}<div class="hint">Se crean fichas en blanco dentro del lote para que luego les pongas marca, fotos, etc.</div>` : ''}
       ${platformList()}
       <div class="full">${buttons()}</div>
@@ -699,10 +779,14 @@ function renderFinance() {
   const potential = T.stockTarget - T.stockCost;
   const perHour = T.hours > 0.01 ? T.net / T.hours : null;
   $('#view').innerHTML = `
+    <div class="btnrow" style="margin-bottom:12px">
+      <button class="btn dark" data-add-cap>💶 Meter / sacar dinero</button>
+      <button class="btn" data-add-exp>🧰 Gasto general</button>
+    </div>
     <div class="kpis">
       <div class="kpi hero"><div class="l">Beneficio neto (ventas − gastos generales)</div><div class="v num">${eurSigned(T.net)}</div>
         <div class="s">${T.closed.length} relojes cerrados · ${T.winners} con ganancia · ${T.losers} con pérdida</div></div>
-      <div class="kpi"><div class="l">Puesto de mi bolsillo</div><div class="v num">${eur(T.capitalIn)}</div><div class="s">Aportaciones de capital</div></div>
+      <div class="kpi" data-add-cap style="cursor:pointer"><div class="l">Puesto de mi bolsillo ✏️</div><div class="v num">${eur(T.capitalIn)}</div><div class="s">${T.capitalIn ? 'Toca para añadir más' : 'Toca para apuntar tu capital'}</div></div>
       <div class="kpi"><div class="l">Caja estimada</div><div class="v num ${T.cash < 0 ? 'neg' : ''}">${eur(T.cash)}</div><div class="s">${T.cash < 0 ? 'Falta apuntar aportaciones' : 'Dinero libre para reinvertir'}</div></div>
       <div class="kpi"><div class="l">En stock (materia prima)</div><div class="v num">${eur(T.stockCost)}</div><div class="s">${T.open.length} relojes, a coste</div></div>
       <div class="kpi"><div class="l">Stock a precio objetivo</div><div class="v num">${eur(T.stockTarget)}</div><div class="s ${cls(potential)}">${eurSigned(potential)} potencial</div></div>
@@ -713,11 +797,11 @@ function renderFinance() {
     <div class="panel"><h2>Balance general</h2><div class="rows">
       <div class="row"><span>Capital aportado</span><span class="num">${eur(T.capitalIn)}</span></div>
       <div class="row"><span>Ventas (bruto)</span><span class="num">${eur(T.grossSales)}</span></div>
-      <div class="row"><span>Comisiones y envíos de venta</span><span class="num">−${eur(T.saleCosts)}</span></div>
+      <div class="row"><span>Comisiones y envíos de venta</span><span class="num">${neg0(T.saleCosts)}</span></div>
       ${T.income - (T.grossSales - T.saleCosts) > 0.005 ? `<div class="row"><span>Reembolsos por devoluciones</span><span class="num">${eur(T.income - (T.grossSales - T.saleCosts))}</span></div>` : ''}
-      <div class="row"><span>Compras de relojes</span><span class="num">−${eur(T.purchases)}</span></div>
-      <div class="row"><span>Arreglos, piezas y otros gastos</span><span class="num">−${eur(T.extras)}</span></div>
-      <div class="row"><span>Gastos generales</span><span class="num">−${eur(T.general)}</span></div>
+      <div class="row"><span>Compras de relojes</span><span class="num">${neg0(T.purchases)}</span></div>
+      <div class="row"><span>Arreglos, piezas y otros gastos</span><span class="num">${neg0(T.extras)}</span></div>
+      <div class="row"><span>Gastos generales</span><span class="num">${neg0(T.general)}</span></div>
       <div class="row total"><span>Caja estimada</span><span class="num">${eur(T.cash)}</span></div>
       <div class="row"><span>+ Stock a coste</span><span class="num">${eur(T.stockCost)}</span></div>
       <div class="row total"><span>Patrimonio</span><span class="num">${eur(T.cash + T.stockCost)}</span></div>
@@ -737,14 +821,14 @@ function renderFinance() {
       <div class="list">${S.capital.slice().sort((a, b) => (b.date || '').localeCompare(a.date || '')).map(x => `
         <div class="item"><div class="grow"><div class="t">${esc(x.concept || (num(x.amount) >= 0 ? 'Aportación' : 'Retirada'))}</div><div class="small muted">${fmtDate(x.date)}</div></div>
         <div class="num ${cls(num(x.amount))}">${eurSigned(num(x.amount))}</div><button class="icon-btn" data-edit-cap="${x.id}">✏️</button></div>`).join('') || '<div class="muted small">Sin movimientos.</div>'}</div>
-      <button class="btn dark block" style="margin-top:10px" data-add-cap>+ Meter / sacar dinero</button>
+      <button class="btn dark block" style="margin-top:10px" data-add-cap>💶 Meter / sacar dinero</button>
     </div>
 
     <div class="panel"><h2>Gastos generales</h2>
       <div class="hint small muted" style="margin-bottom:6px">Herramientas, consumibles, suscripciones… No se reparten entre relojes: se restan del balance.</div>
       <div class="list">${S.expenses.slice().sort((a, b) => (b.date || '').localeCompare(a.date || '')).map(x => `
         <div class="item"><div class="grow"><div class="t">${esc(x.concept || x.category)}</div><div class="small muted">${esc(x.category || '')} · ${fmtDate(x.date)}</div></div>
-        <div class="num neg">−${eur(num(x.amount))}</div><button class="icon-btn" data-edit-exp="${x.id}">✏️</button></div>`).join('') || '<div class="muted small">Sin gastos generales.</div>'}</div>
+        <div class="num neg">${neg0(num(x.amount))}</div><button class="icon-btn" data-edit-exp="${x.id}">✏️</button></div>`).join('') || '<div class="muted small">Sin gastos generales.</div>'}</div>
       <button class="btn dark block" style="margin-top:10px" data-add-exp>+ Añadir gasto general</button>
     </div>`;
 
@@ -758,9 +842,9 @@ function renderFinance() {
       <div class="num ${cls(x.c.profit)}">${eurSigned(x.c.profit)}</div></div>` : '<div class="item muted small">…</div>').join('') || '<div class="muted small">Cuando vendas relojes aparecerán aquí.</div>';
   fillPhotos($('#view'));
   $$('[data-fin]').forEach(b => b.onclick = () => { ui.finTab = b.dataset.fin; renderFinance(); });
-  $('[data-add-cap]').onclick = () => capitalForm();
+  $$('[data-add-cap]').forEach(b => b.onclick = () => capitalForm());
   $$('[data-edit-cap]').forEach(b => b.onclick = () => capitalForm(S.capital.find(x => x.id === b.dataset.editCap)));
-  $('[data-add-exp]').onclick = () => expenseForm();
+  $$('[data-add-exp]').forEach(b => b.onclick = () => expenseForm());
   $$('[data-edit-exp]').forEach(b => b.onclick = () => expenseForm(S.expenses.find(x => x.id === b.dataset.editExp)));
 }
 
@@ -893,8 +977,12 @@ function renderSettings() {
       <p class="small muted">Solo sirve para ver el «beneficio contando horas». No cambia el beneficio normal.</p>
     </div>
     <div class="panel"><h2>Plataformas</h2>
-      <p class="small muted">Aparecen como sugerencia al escribir dónde compras o vendes. Una por línea.</p>
+      <p class="small muted">Las opciones del desplegable «Dónde lo compré / vendí». Una por línea. También puedes añadir una nueva desde el propio desplegable.</p>
       <form class="form" id="platForm"><label class="full"><textarea name="p" rows="6">${esc(S.settings.platforms.join('\n'))}</textarea></label><div class="full"><button class="btn dark block">Guardar</button></div></form>
+    </div>
+    <div class="panel"><h2>Estados físicos</h2>
+      <p class="small muted">Las opciones del desplegable «Estado físico». Una por línea.</p>
+      <form class="form" id="condForm"><label class="full"><textarea name="p" rows="6">${esc(S.settings.conditions.join('\n'))}</textarea></label><div class="full"><button class="btn dark block">Guardar</button></div></form>
     </div>
     <div class="panel"><h2>Cómo se calcula</h2><div class="small" style="line-height:1.55">
       <p><b>Invertido en un reloj</b> = compra + envío de compra (o su parte del lote) + todos sus gastos.</p>
@@ -907,6 +995,7 @@ function renderSettings() {
     <p class="small muted" style="text-align:center">FeWatches · funciona sin internet</p>`;
   $('#rateForm').onsubmit = async e => { e.preventDefault(); S.settings.hourlyRate = num(e.target.rate.value); await saveSettings(); toast('Guardado'); };
   $('#platForm').onsubmit = async e => { e.preventDefault(); S.settings.platforms = e.target.p.value.split('\n').map(s => s.trim()).filter(Boolean); await saveSettings(); toast('Guardado'); };
+  $('#condForm').onsubmit = async e => { e.preventDefault(); S.settings.conditions = e.target.p.value.split('\n').map(s => s.trim()).filter(Boolean); await saveSettings(); toast('Guardado'); };
   $('#imp').onchange = e => e.target.files[0] && importData(e.target.files[0]);
   if (navigator.storage?.estimate) navigator.storage.estimate().then(s => { $('#storageInfo').textContent = `Espacio usado: ${(s.usage / 1048576).toFixed(1)} MB`; });
 }
@@ -960,7 +1049,7 @@ document.addEventListener('click', e => {
 $$('.tabs button').forEach(b => b.onclick = () => { if (openWatchId) { openWatchId = null; $('#detail').hidden = true; document.body.style.overflow = ''; } setTab(b.dataset.tab); });
 $('#fab').onclick = () => tab === 'lots' ? lotForm() : watchForm();
 // Botón «atrás» de Android cierra la ficha en lugar de salir de la app
-window.addEventListener('popstate', () => { if (!$('#sheet').hidden) { $('#sheet').hidden = true; history.pushState(null, ''); } else if (openWatchId) { closeWatch(); history.pushState(null, ''); } });
+window.addEventListener('popstate', () => { if (!$('#sheet').hidden) { requestCloseSheet(); history.pushState(null, ''); } else if (openWatchId) { closeWatch(); history.pushState(null, ''); } });
 
 (async function init() {
   db = await openDB();
@@ -968,5 +1057,8 @@ window.addEventListener('popstate', () => { if (!$('#sheet').hidden) { $('#sheet
   if (navigator.storage?.persist) navigator.storage.persist();
   history.pushState(null, '');
   render();
+  const draft = getDraft();
+  if (draft && Date.now() - draft.at < 7 * 86400000) { watchForm(null, draft); toast('He recuperado el reloj que estabas editando'); }
+  else if (draft) clearDraft();
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
 })();

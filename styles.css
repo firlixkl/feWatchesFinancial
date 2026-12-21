@@ -188,3 +188,4 @@ table { width: 100%; border-collapse: collapse; font-size: 13px; }
 td, th { padding: 5px 4px; border-bottom: 1px solid var(--line); text-align: left; }
 td.r, th.r { text-align: right; font-variant-numeric: tabular-nums; }
 .gallery:has(.noimg) { aspect-ratio: auto; height: 170px; }
+[hidden] { display: none !important; }
