@@ -2,6 +2,41 @@
 /* FeWatches: gestión de compra, arreglo y venta de relojes.
    Todo se guarda en el propio móvil (IndexedDB). Copia de seguridad en un archivo .json. */
 
+// ───────────────────────── Iconos ─────────────────────────
+// Trazos de Lucide (https://lucide.dev), licencia ISC, © Lucide Icons and Contributors
+const ICONS = {
+  watch: '<path d="M12 10v2.2l1.6 1" /><path d="m16.13 7.66-.81-4.05a2 2 0 0 0-2-1.61h-2.68a2 2 0 0 0-2 1.61l-.78 4.05" /><path d="m7.88 16.36.8 4a2 2 0 0 0 2 1.61h2.72a2 2 0 0 0 2-1.61l.81-4.05" /><circle cx="12" cy="12" r="6" />',
+  box: '<path d="M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z" /><path d="M12 22V12" /><polyline points="3.29 7 12 12 20.71 7" /><path d="m7.5 4.27 9 5.15" />',
+  chart: '<path d="M3 3v16a2 2 0 0 0 2 2h16" /><path d="M18 17V9" /><path d="M13 17V5" /><path d="M8 17v-3" />',
+  settings: '<path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915" /><circle cx="12" cy="12" r="3" />',
+  camera: '<path d="M13.997 4a2 2 0 0 1 1.76 1.05l.486.9A2 2 0 0 0 18.003 7H20a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h1.997a2 2 0 0 0 1.759-1.048l.489-.904A2 2 0 0 1 10.004 4z" /><circle cx="12" cy="13" r="3" />',
+  image: '<rect width="18" height="18" x="3" y="3" rx="2" ry="2" /><circle cx="9" cy="9" r="2" /><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21" />',
+  wrench: '<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.106-3.105c.32-.322.863-.22.983.218a6 6 0 0 1-8.259 7.057l-7.91 7.91a1 1 0 0 1-2.999-3l7.91-7.91a6 6 0 0 1 7.057-8.259c.438.12.54.662.219.984z" />',
+  crystal: '<path d="M10.5 3 8 9l4 13 4-13-2.5-6" /><path d="M17 3a2 2 0 0 1 1.6.8l3 4a2 2 0 0 1 .013 2.382l-7.99 10.986a2 2 0 0 1-3.247 0l-7.99-10.986A2 2 0 0 1 2.4 7.8l2.998-3.997A2 2 0 0 1 7 3z" /><path d="M2 9h20" />',
+  person: '<path d="m14.305 19.53.923-.382" /><path d="m15.228 16.852-.923-.383" /><path d="m16.852 15.228-.383-.923" /><path d="m16.852 20.772-.383.924" /><path d="m19.148 15.228.383-.923" /><path d="m19.53 21.696-.382-.924" /><path d="M2 21a8 8 0 0 1 10.434-7.62" /><path d="m20.772 16.852.924-.383" /><path d="m20.772 19.148.924.383" /><circle cx="10" cy="8" r="5" /><circle cx="18" cy="18" r="3" />',
+  battery: '<path d="M22 14v-4" /><rect x="2" y="6" width="16" height="12" rx="2" />',
+  strap: '<path d="M9 17H7A5 5 0 0 1 7 7h2" /><path d="M15 7h2a5 5 0 1 1 0 10h-2" /><line x1="8" x2="16" y1="12" y2="12" />',
+  clean: '<path d="M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z" /><path d="M20 2v4" /><path d="M22 4h-4" /><circle cx="4" cy="20" r="2" />',
+  truck: '<path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2" /><path d="M15 18H9" /><path d="M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.624l-3.48-4.35A1 1 0 0 0 17.52 8H14" /><circle cx="17" cy="18" r="2" /><circle cx="7" cy="18" r="2" />',
+  tag: '<path d="M12.586 2.586A2 2 0 0 0 11.172 2H4a2 2 0 0 0-2 2v7.172a2 2 0 0 0 .586 1.414l8.704 8.704a2.426 2.426 0 0 0 3.42 0l6.58-6.58a2.426 2.426 0 0 0 0-3.42z" /><circle cx="7.5" cy="7.5" r=".5" fill="currentColor" />',
+  other: '<circle cx="12" cy="12" r="10" /><path d="M17 12h.01" /><path d="M12 12h.01" /><path d="M7 12h.01" />',
+  timer: '<line x1="10" x2="14" y1="2" y2="2" /><line x1="12" x2="15" y1="14" y2="11" /><circle cx="12" cy="14" r="8" />',
+  status: '<path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8" /><path d="M21 3v5h-5" /><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16" /><path d="M8 16H3v5" />',
+  money: '<rect width="20" height="12" x="2" y="6" rx="2" /><circle cx="12" cy="12" r="2" /><path d="M6 12h.01M18 12h.01" />',
+  cart: '<path d="m2.05 2.05 1.099-.028a1 1 0 0 1 1.008.815l2.69 14.347A1 1 0 0 0 7.83 18H18" /><path d="M4.563 5h16.435a1 1 0 0 1 .981 1.204l-1.026 6.226A2 2 0 0 1 18.962 14H6.25" /><circle cx="18" cy="20" r="2" /><circle cx="8" cy="20" r="2" />',
+  undo: '<path d="M9 14 4 9l5-5" /><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5 5.5 5.5 0 0 1-5.5 5.5H11" />',
+  edit: '<path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z" /><path d="m15 5 4 4" />',
+  download: '<path d="M12 15V3" /><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><path d="m7 10 5 5 5-5" />',
+  share: '<circle cx="18" cy="5" r="3" /><circle cx="6" cy="12" r="3" /><circle cx="18" cy="19" r="3" /><line x1="8.59" x2="15.42" y1="13.51" y2="17.49" /><line x1="15.41" x2="8.59" y1="6.51" y2="10.49" />',
+  wallet: '<path d="M11 15h2a2 2 0 1 0 0-4h-3c-.6 0-1.1.2-1.4.6L3 17" /><path d="m7 21 1.6-1.4c.3-.4.8-.6 1.4-.6h4c1.1 0 2.1-.4 2.8-1.2l4.6-4.4a2 2 0 0 0-2.75-2.91l-4.2 3.9" /><path d="m2 16 6 6" /><circle cx="16" cy="9" r="2.9" /><circle cx="6" cy="5" r="3" />',
+  tools: '<path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1" /><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4" />',
+  plus: '<path d="M5 12h14" /><path d="M12 5v14" />',
+  back: '<path d="m12 19-7-7 7-7" /><path d="M19 12H5" />',
+  warn: '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3" /><path d="M12 9v4" /><path d="M12 17h.01" />',
+  auto: '<path d="M11 10.27 7 3.34" /><path d="m11 13.73-4 6.93" /><path d="M12 22v-2" /><path d="M12 2v2" /><path d="M14 12h8" /><path d="m17 20.66-1-1.73" /><path d="m17 3.34-1 1.73" /><path d="M2 12h2" /><path d="m20.66 17-1.73-1" /><path d="m20.66 7-1.73 1" /><path d="m3.34 17 1.73-1" /><path d="m3.34 7 1.73 1" /><circle cx="12" cy="12" r="2" /><circle cx="12" cy="12" r="8" />',
+};
+const ic = name => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${ICONS[name] || ICONS.other}</svg>`;
+
 // ───────────────────────── Constantes ─────────────────────────
 const STATUSES = {
   comprado:       { label: 'Comprado',       open: true },
@@ -12,21 +47,23 @@ const STATUSES = {
   para_piezas:    { label: 'Para piezas',    open: false },
 };
 const COST_TYPES = {
-  reparacion: { label: 'Reparación / repuesto', ico: '🔧' },
-  cristal:    { label: 'Cristal',               ico: '🔍' },
-  relojero:   { label: 'Servicio de relojero',  ico: '👨‍🔧' },
-  pila:       { label: 'Pila / junta',          ico: '🔋' },
-  correa:     { label: 'Correa / armis',        ico: '⛓️' },
-  pulido:     { label: 'Pulido / limpieza',     ico: '✨' },
-  envio:      { label: 'Envío',                 ico: '📮' },
-  comision:   { label: 'Comisión plataforma',   ico: '🏷️' },
-  otro:       { label: 'Otro',                  ico: '➕' },
+  reparacion: { label: 'Reparación / repuesto', ico: 'wrench' },
+  cristal:    { label: 'Cristal',               ico: 'crystal' },
+  relojero:   { label: 'Servicio de relojero',  ico: 'person' },
+  pila:       { label: 'Pila / junta',          ico: 'battery' },
+  correa:     { label: 'Correa / armis',        ico: 'strap' },
+  pulido:     { label: 'Pulido / limpieza',     ico: 'clean' },
+  envio:      { label: 'Envío de piezas o arreglos',                 ico: 'truck' },
+  comision:   { label: 'Comisión plataforma',   ico: 'tag' },
+  otro:       { label: 'Otro',                  ico: 'other' },
 };
 const EXPENSE_TYPES = ['Herramientas', 'Consumibles', 'Suscripciones', 'Material de envío', 'Otro'];
+// Lista cerrada: no se puede ampliar desde la app
+const CONDITIONS = ['Nuevo', 'Como nuevo', 'Muy bueno', 'Bueno', 'Aceptable', 'Para revisar', 'No funciona'];
 const DEFAULT_SETTINGS = {
   hourlyRate: 10,
   platforms: ['Wallapop', 'Vinted', 'eBay', 'Chrono24', 'Todocoleccion', 'Milanuncios', 'Mercadillo', 'Particular', 'Tienda', 'Otro'],
-  conditions: ['Nuevo', 'Como nuevo', 'Muy bueno', 'Bueno', 'Aceptable', 'Para revisar', 'No funciona', 'Para piezas'],
+  theme: 'dark',
   autoCapital: true,
   lastExport: null,
 };
@@ -51,7 +88,7 @@ function tx(store, mode, fn) {
     const t = db.transaction(store, mode);
     const out = fn(t.objectStore(store));
     t.oncomplete = () => res(out && 'result' in out ? out.result : out);
-    t.onerror = () => rej(t.error);
+    t.onerror = t.onabort = () => rej(t.error);
   });
 }
 const dbAll = s => tx(s, 'readonly', st => st.getAll());
@@ -68,7 +105,29 @@ async function loadAll() {
   S.settings = { ...DEFAULT_SETTINGS, ...(st ? st.value : {}) };
   const tm = await dbGet('kv', 'timer');
   S.timer = tm ? tm.value : null;
+  await migrate();
+  applyTheme();
 }
+// Pone al día datos guardados con versiones anteriores
+async function migrate() {
+  delete S.settings.conditions;
+  for (const w of S.watches) {
+    let changed = false;
+    const known = CONDITIONS.find(c => c.toLowerCase() === String(w.condition || '').trim().toLowerCase());
+    if (known && known !== w.condition) { w.condition = known; changed = true; }
+    if (needsShare(w)) { w.lotShare = lotShare(S.lots.find(l => l.id === w.lotId), w); changed = true; }
+    if (changed) await dbPut('watches', w);
+  }
+}
+const THEME_KEY = 'fewatches-theme';
+const lightQuery = matchMedia('(prefers-color-scheme: light)');
+function applyTheme() {
+  const t = S.settings.theme === 'auto' ? (lightQuery.matches ? 'light' : 'dark') : S.settings.theme;
+  document.documentElement.dataset.theme = t;
+  try { localStorage.setItem(THEME_KEY, t); } catch { /* sin almacenamiento: se aplica igual al arrancar */ }
+  $('meta[name=theme-color]').content = t === 'light' ? '#1f2a37' : '#0d1117';
+}
+lightQuery.addEventListener('change', applyTheme);
 async function save(store, obj) {
   obj.updatedAt = Date.now();
   await dbPut(store, obj);
@@ -82,6 +141,13 @@ async function remove(store, id) {
   S[store] = S[store].filter(x => x.id !== id);
   markDirty();
 }
+// Guarda un reloj y fija su parte del lote al cerrarlo (vendido, devuelto o para piezas),
+// para que tocar el lote después no cambie el beneficio de lo ya vendido.
+async function saveWatch(w) {
+  if (!w.lotId || STATUSES[w.status]?.open) w.lotShare = null;
+  await save('watches', w);
+  if (needsShare(w)) { w.lotShare = lotShare(S.lots.find(l => l.id === w.lotId), w); await save('watches', w); }
+}
 async function saveSettings() { await dbPut('kv', { key: 'settings', value: S.settings }); }
 async function saveTimer() { S.timer ? await dbPut('kv', { key: 'timer', value: S.timer }) : await dbDel('kv', 'timer'); }
 function markDirty() { if (!S.settings.dirtySince) { S.settings.dirtySince = Date.now(); saveSettings(); } }
@@ -91,14 +157,25 @@ const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 
 const $ = (sel, el = document) => el.querySelector(sel);
 const $$ = (sel, el = document) => [...el.querySelectorAll(sel)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const num = v => { const n = parseFloat(String(v ?? '').replace(',', '.')); return isFinite(n) ? n : 0; };
-const numOrNull = v => (v === '' || v == null) ? null : num(v);
+// Entiende los importes como se escriben en España: 1.200 · 1.200,50 · 1200,5 · 1 200 €
+function num(v) {
+  if (typeof v === 'number') return isFinite(v) ? v : 0;
+  let t = String(v ?? '').replace(/[\s€]/g, '');
+  const dot = t.lastIndexOf('.'), comma = t.lastIndexOf(',');
+  if (dot >= 0 && comma >= 0) t = dot > comma ? t.replace(/,/g, '') : t.replace(/\./g, '').replace(',', '.');
+  else if (/^-?[1-9]\d{0,2}(\.\d{3})+$/.test(t)) t = t.replace(/\./g, '');
+  else t = t.replace(',', '.');
+  const n = parseFloat(t);
+  return isFinite(n) ? n : 0;
+}
 const fmtEUR = new Intl.NumberFormat('es-ES', { style: 'currency', currency: 'EUR', minimumFractionDigits: 0, maximumFractionDigits: 2 });
 const eur = v => fmtEUR.format(Math.round((v || 0) * 100) / 100);
 const neg0 = v => (v > 0.005 ? '−' : '') + eur(v);
 const eurSigned = v => (v > 0 ? '+' : '') + eur(v);
 const cls = v => v > 0.005 ? 'pos' : v < -0.005 ? 'neg' : '';
-const today = () => new Date().toISOString().slice(0, 10);
+// Fecha local del móvil (no UTC: de madrugada daría el día anterior)
+const isoDay = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const today = () => isoDay(new Date());
 const fmtDate = d => d ? new Date(d + (d.length === 10 ? 'T12:00:00' : '')).toLocaleDateString('es-ES', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
 const fmtHours = h => { const m = Math.round(h * 60); return `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')} min`; };
 const fmtClock = ms => { const s = Math.floor(ms / 1000); return [Math.floor(s / 3600), Math.floor(s / 60) % 60, s % 60].map(x => String(x).padStart(2, '0')).join(':'); };
@@ -137,10 +214,18 @@ async function compressImage(file) {
 // ───────────────────────── Cálculos ─────────────────────────
 function lotCost(lot) { return num(lot.price) + num(lot.shipping); }
 function watchesInLot(lotId) { return S.watches.filter(w => w.lotId === lotId); }
+const needsShare = w => !!w.lotId && w.lotShare == null && !STATUSES[w.status]?.open && S.lots.some(l => l.id === w.lotId);
+// Parte del lote que toca a un reloj: la fijada al cerrarlo o, si sigue abierto, lo que queda a partes iguales
+function lotShare(lot, w) {
+  if (w.lotShare != null) return w.lotShare;
+  const ws = watchesInLot(lot.id);
+  const fixed = ws.reduce((a, x) => a + (x.lotShare ?? 0), 0);
+  return (lotCost(lot) - fixed) / Math.max(1, ws.filter(x => x.lotShare == null).length);
+}
 function calc(w) {
   let buy;
   const lot = w.lotId && S.lots.find(l => l.id === w.lotId);
-  if (lot) buy = lotCost(lot) / Math.max(1, watchesInLot(lot.id).length);
+  if (lot) buy = lotShare(lot, w);
   else buy = num(w.purchasePrice) + num(w.purchaseShipping);
   const costs = S.entries.filter(e => e.watchId === w.id && e.kind === 'cost');
   const times = S.entries.filter(e => e.watchId === w.id && e.kind === 'time');
@@ -163,7 +248,7 @@ function calc(w) {
 }
 // Recorre todos los movimientos de dinero por fecha. Cuando un gasto deja la caja en negativo,
 // lo que falta se cuenta como aportado de tu bolsillo (solo la diferencia, nunca el precio entero).
-function dayOf(d, ts) { return d || (ts ? new Date(ts).toISOString().slice(0, 10) : '0000-00-00'); }
+function dayOf(d, ts) { return d || (ts ? isoDay(new Date(ts)) : '0000-00-00'); }
 function autoCapital() {
   if (!S.settings.autoCapital) return [];
   const ev = [];
@@ -210,7 +295,8 @@ function totals() {
   const realized = closed.reduce((a, x) => a + x.c.profit, 0);
   const stockCost = open.reduce((a, x) => a + x.c.total, 0);
   const stockTarget = open.reduce((a, x) => a + (x.c.target || x.c.total), 0);
-  const emptyLots = S.lots.filter(l => !watchesInLot(l.id).length).reduce((a, l) => a + lotCost(l), 0);
+  // Parte de los lotes que no está asignada a ningún reloj
+  const emptyLots = S.lots.reduce((a, l) => a + lotCost(l) - watchesInLot(l.id).reduce((b, w) => b + lotShare(l, w), 0), 0);
   const cash = capitalIn + income - purchases - extras - general;
   const net = realized - general;
   const hours = all.reduce((a, x) => a + x.c.hours, 0);
@@ -221,7 +307,7 @@ function totals() {
 
 // ───────────────────────── Navegación ─────────────────────────
 let tab = 'watches';
-const ui = { filter: 'activos', q: '', finTab: 'venta', sort: 'reciente' };
+const ui = { filter: 'activos', q: '', finTab: 'venta', sort: 'reciente', open: new Set() };
 function setTab(t) {
   tab = t;
   $$('.tabs button').forEach(b => b.classList.toggle('active', b.dataset.tab === t));
@@ -243,7 +329,7 @@ function backupBanner() {
   if (!S.watches.length || !dirty) return '';
   const days = last ? Math.floor((Date.now() - last) / 86400000) : null;
   if (last && days < 7) return '';
-  return `<div class="banner">💾 ${last ? `Tu última copia es de hace ${days} días.` : 'Aún no has hecho ninguna copia de seguridad.'}<button data-act="export">Copiar ahora</button></div>`;
+  return `<div class="banner">${ic('download')}<span>${last ? `Tu última copia es de hace ${days} días.` : 'Aún no has hecho ninguna copia de seguridad.'}</span><button data-act="export">Copiar ahora</button></div>`;
 }
 function renderWatches() {
   const counts = {};
@@ -271,7 +357,7 @@ function renderWatches() {
     </div>
     <div class="chips">${filters.map(([k, l]) => `<button class="chip ${ui.filter === k ? 'on' : ''}" data-filter="${k}">${l}</button>`).join('')}</div>
     ${list.length ? `<div class="grid">${list.map(cardHTML).join('')}</div>`
-      : `<div class="empty"><div class="big">⌚</div>${S.watches.length ? 'No hay relojes con este filtro.' : 'Aún no tienes relojes.<br>Pulsa <b>+</b> para añadir el primero.'}</div>`}`;
+      : `<div class="empty"><div class="big">${ic('watch')}</div>${S.watches.length ? 'No hay relojes con este filtro.' : 'Aún no tienes relojes.<br>Pulsa <b>+</b> para añadir el primero.'}</div>`}`;
   fillPhotos($('#view'));
   const qi = $('#q');
   qi.oninput = () => { ui.q = qi.value; const pos = qi.selectionStart; renderWatches(); const n = $('#q'); n.focus(); n.setSelectionRange(pos, pos); };
@@ -280,18 +366,22 @@ function renderWatches() {
 }
 function cardHTML(w) {
   const c = calc(w);
+  const invested = `Invertido ${eur(c.total)}`;
+  const listed = w.status === 'a_la_venta' && num(w.listedPrice);
   let price, sub;
-  if (w.status === 'vendido') { price = `<span class="${cls(c.profit)}">${eurSigned(c.profit)}</span>`; sub = `Vendido en ${eur(num(w.salePrice))}`; }
-  else if (!c.closed) { price = eur(c.total); sub = c.target ? `Objetivo ${eur(c.target)}` : 'Coste total'; }
-  else { price = `<span class="${cls(c.profit)}">${eurSigned(c.profit)}</span>`; sub = STATUSES[w.status].label; }
+  if (c.closed) {
+    price = `<span class="${cls(c.profit)}">${eurSigned(c.profit)}</span>`;
+    sub = w.status !== 'vendido' ? STATUSES[w.status].label : num(w.salePrice) ? `Vendido en ${eur(num(w.salePrice))}` : 'Falta el precio de venta';
+  } else if (listed) { price = eur(listed); sub = invested; }
+  else { price = `${eur(c.total)} <small>invertido</small>`; sub = w.status === 'a_la_venta' ? 'Sin precio publicado' : c.target ? `Objetivo ${eur(c.target)}` : ''; }
   return `<div class="card" data-open="${w.id}">
-    <div class="ph" ${w.photos?.length ? `data-photo="${w.coverId || w.photos[0]}"` : ''}>⌚</div>
+    <div class="ph" ${w.photos?.length ? `data-photo="${w.coverId || w.photos[0]}"` : ''}>${ic('watch')}</div>
     <span class="badge st-${w.status}">${STATUSES[w.status]?.label || w.status}</span>
-    ${c.lot ? `<span class="lotflag" title="Lote">📦</span>` : ''}
+    ${c.lot ? `<span class="lotflag" title="Lote">${ic('box')}</span>` : ''}
     <div class="body">
-      <div class="price num">${price}</div>
       <div class="name">${esc(watchName(w))}</div>
-      <div class="meta"><span>${esc(sub)}</span>${c.hours > 0.01 ? `<span>⏱ ${c.hours.toFixed(1)} h</span>` : ''}</div>
+      <div class="price num">${price}</div>
+      <div class="meta"><span>${esc(sub)}</span>${c.hours > 0.01 ? `<span>${c.hours.toFixed(1)} h</span>` : ''}</div>
     </div></div>`;
 }
 
@@ -306,39 +396,43 @@ async function openWatch(id) {
   d.hidden = false;
   document.body.style.overflow = 'hidden';
   const events = [];
-  if (w.purchaseDate || c.buy) events.push({ date: w.purchaseDate || '', ico: '🛒', t: c.lot ? `Compra en lote «${esc(c.lot.name)}»` : 'Compra', s: [w.purchasePlatform, w.seller].filter(Boolean).map(esc).join(' · '), v: -c.buy });
-  c.costs.forEach(e => events.push({ id: e.id, date: e.date || '', ico: COST_TYPES[e.type]?.ico || '➕', t: esc(e.concept || COST_TYPES[e.type]?.label || 'Gasto'), s: COST_TYPES[e.type]?.label + (e.note ? ' · ' + esc(e.note) : ''), v: -num(e.amount) }));
-  c.times.forEach(e => events.push({ id: e.id, date: e.date || '', ico: '⏱', t: fmtHours(num(e.minutes) / 60) + ' de trabajo', s: esc(e.note || ''), v: null }));
-  (w.history || []).forEach(h => events.push({ date: h.date, ico: '🔁', t: `Estado: ${STATUSES[h.status]?.label || h.status}`, s: esc(h.note || ''), v: null }));
-  if (w.status === 'vendido') events.push({ date: w.saleDate || '', ico: '💶', t: 'Venta', s: [w.salePlatform, w.buyer].filter(Boolean).map(esc).join(' · '), v: num(w.salePrice) - c.saleCosts });
-  if (w.status === 'devuelto' && w.refundAmount) events.push({ date: w.refundDate || '', ico: '↩️', t: 'Reembolso', s: '', v: num(w.refundAmount) });
+  if (w.purchaseDate || c.buy) events.push({ date: w.purchaseDate || '', ico: 'cart', t: c.lot ? `Compra en lote «${esc(c.lot.name)}»` : 'Compra', s: [w.purchasePlatform, w.seller].filter(Boolean).map(esc).join(' · '), v: -c.buy });
+  c.costs.forEach(e => events.push({ id: e.id, date: e.date || '', ico: COST_TYPES[e.type]?.ico || 'other', t: esc(e.concept || COST_TYPES[e.type]?.label || 'Gasto'), s: COST_TYPES[e.type]?.label + (e.note ? ' · ' + esc(e.note) : ''), v: -num(e.amount) }));
+  c.times.forEach(e => events.push({ id: e.id, date: e.date || '', ico: 'timer', t: fmtHours(num(e.minutes) / 60) + ' de trabajo', s: esc(e.note || ''), v: null }));
+  (w.history || []).forEach(h => events.push({ date: h.date, ico: 'status', t: `Estado: ${STATUSES[h.status]?.label || h.status}`, s: esc(h.note || ''), v: null }));
+  if (w.status === 'vendido') events.push({ date: w.saleDate || '', ico: 'money', t: 'Venta', s: [w.salePlatform, w.buyer].filter(Boolean).map(esc).join(' · '), v: num(w.salePrice) - c.saleCosts });
+  if (w.status === 'devuelto' && w.refundAmount) events.push({ date: w.refundDate || '', ico: 'undo', t: 'Reembolso', s: '', v: num(w.refundAmount) });
   events.sort((a, b) => (b.date || '').localeCompare(a.date || ''));
 
   const spec = (l, v) => v ? `<div><small>${l}</small>${esc(v)}</div>` : '';
-  const headPrice = c.closed
+  const listed = w.status === 'a_la_venta' && num(w.listedPrice);
+  const headPrice = listed
+    ? `${eur(listed)} <span class="muted small" style="font-weight:400">publicado</span><div class="muted invested">Invertido ${eur(c.total)}</div>`
+    : c.closed
     ? `<span class="${cls(c.profit)}">${eurSigned(c.profit)}</span>`
     : `${eur(c.total)} <span class="muted small" style="font-weight:400">invertido</span>`;
   d.innerHTML = `
-    <div class="dtop"><button data-act="close">← Volver</button><button data-act="edit">✏️ Editar</button></div>
+    <div class="dtop"><button data-act="close">${ic('back')} Volver</button><button data-act="edit">${ic('edit')} Editar</button></div>
     <div id="dtimer"></div>
-    <div class="gallery">${w.photos?.length ? w.photos.map(p => `<img data-img="${p}" alt="">`).join('') : `<div class="noimg">⌚<small>Sin fotos · pulsa Editar para añadir</small></div>`}</div>
+    <div class="gallery">${w.photos?.length ? w.photos.map(p => `<img data-img="${p}" alt="">`).join('') : `<div class="noimg">${ic('watch')}<small>Sin fotos · pulsa Editar para añadir</small></div>`}</div>
     <div class="dhead">
       <span class="badge st-${w.status}">${STATUSES[w.status]?.label}</span>
-      ${c.lot ? `<span class="badge">📦 ${esc(c.lot.name)}</span>` : ''}
-      <div class="bigprice num" style="margin-top:6px">${headPrice}</div>
+      ${c.lot ? `<span class="badge">${ic('box')} ${esc(c.lot.name)}</span>` : ''}
       <div class="title">${esc(watchName(w))}${w.reference ? ` <span class="muted">· ${esc(w.reference)}</span>` : ''}</div>
+      <div class="bigprice num">${headPrice}</div>
     </div>
     <div class="dbody">
       <div class="actions">
-        <button data-act="cost"><span>➕</span>Gasto</button>
-        <button data-act="timer"><span>⏱</span>${S.timer?.watchId === w.id ? 'Parar' : 'Cronómetro'}</button>
-        <button data-act="status"><span>🔁</span>Estado</button>
-        <button data-act="sell"><span>💶</span>${w.status === 'vendido' ? 'Venta' : 'Vender'}</button>
+        <button data-act="cost"><span>${ic('plus')}</span>Gasto</button>
+        <button data-act="timer"><span>${ic('timer')}</span>${S.timer?.watchId === w.id ? 'Parar' : 'Cronómetro'}</button>
+        <button data-act="status"><span>${ic('status')}</span>Estado</button>
+        <button data-act="sell"><span>${ic('money')}</span>${w.status === 'vendido' ? 'Venta' : 'Vender'}</button>
       </div>
+      ${w.status === 'vendido' && !num(w.salePrice) ? `<div class="banner">${ic('warn')}<span>Falta el precio de venta, así que ahora cuenta como pérdida.</span><button data-act="sell">Ponerlo</button></div>` : ''}
       <div class="panel">
         <h2>Números</h2>
         <div class="rows">
-          <div class="row"><span>${c.lot ? `Compra (parte del lote: ${eur(lotCost(c.lot))} ÷ ${watchesInLot(c.lot.id).length})` : 'Compra' + (num(w.purchaseShipping) ? ' + envío' : '')}</span><span class="num">${eur(c.buy)}</span></div>
+          <div class="row"><span>${c.lot ? `Compra (parte del lote de ${eur(lotCost(c.lot))})` : 'Compra' + (num(w.purchaseShipping) ? ' + envío' : '')}</span><span class="num">${eur(c.buy)}</span></div>
           <div class="row"><span>Gastos y arreglos (${c.costs.length})</span><span class="num">${eur(c.extra)}</span></div>
           <div class="row total"><span>Total invertido</span><span class="num">${eur(c.total)}</span></div>
           ${w.status === 'vendido' ? `
@@ -351,7 +445,7 @@ async function openWatch(id) {
           : w.status === 'para_piezas' ? `
             <div class="row total"><span>Pérdida (usado como donante)</span><span class="num neg">${eurSigned(c.profit)}</span></div>`
           : `
-            ${w.listedPrice ? `<div class="row"><span>Publicado en ${esc(w.listedPlatform || '')}</span><span class="num">${eur(num(w.listedPrice))}</span></div>` : ''}
+            ${listed ? `<div class="row"><span>Publicado${w.listedPlatform ? ' en ' + esc(w.listedPlatform) : ''}</span><span class="num">${eur(num(w.listedPrice))}</span></div>` : ''}
             ${c.target ? `<div class="row"><span>Precio objetivo</span><span class="num">${eur(c.target)}</span></div>
             <div class="row"><span>Beneficio si se vende al objetivo</span><span class="num ${cls(c.potential)}">${eurSigned(c.potential)}</span></div>` : ''}`}
           <div class="row"><span>Horas de trabajo</span><span class="num">${fmtHours(c.hours)}</span></div>
@@ -367,7 +461,7 @@ async function openWatch(id) {
           ${spec('Marca', w.brand)}${spec('Modelo', w.model)}${spec('Referencia', w.reference)}${spec('Nº de serie', w.serial)}
           ${spec('Año', w.year)}${spec('Calibre', w.caliber)}${spec('Movimiento', w.movement)}${spec('Estado físico', w.condition)}
           ${spec('Diámetro', w.size)}${spec('Material', w.material)}
-          <div><small>Caja / papeles</small>${w.box ? '✅ Caja' : '— Sin caja'} · ${w.papers ? '✅ Papeles' : '— Sin papeles'}</div>
+          <div><small>Caja / papeles</small>${w.box ? 'Con caja' : 'Sin caja'} · ${w.papers ? 'con papeles' : 'sin papeles'}</div>
           ${spec('Comprado en', w.purchasePlatform)}${spec('Fecha de compra', fmtDate(w.purchaseDate))}
           ${spec('Vendedor', w.seller)}${w.status === 'vendido' ? spec('Vendido en', w.salePlatform) + spec('Fecha de venta', fmtDate(w.saleDate)) + spec('Comprador', w.buyer) : ''}
         </div>
@@ -376,10 +470,10 @@ async function openWatch(id) {
       <div class="panel">
         <h2>Historial</h2>
         <div class="timeline">${events.length ? events.map(e => `
-          <div class="ev"><div class="ico">${e.ico}</div>
+          <div class="ev"><div class="ico">${ic(e.ico)}</div>
             <div class="grow"><div>${e.t}</div><div class="small muted">${fmtDate(e.date)}${e.s ? ' · ' + e.s : ''}</div></div>
             ${e.v != null ? `<div class="num ${cls(e.v)}">${eurSigned(e.v)}</div>` : ''}
-            ${e.id ? `<button class="del" data-del-entry="${e.id}" aria-label="Borrar">✕</button>` : ''}
+            ${e.id ? `<button class="del" data-edit-entry="${e.id}" aria-label="Editar">${ic('edit')}</button>` : ''}
           </div>`).join('') : '<div class="muted">Sin movimientos todavía.</div>'}
         </div>
       </div>
@@ -388,11 +482,11 @@ async function openWatch(id) {
   for (const img of $$('[data-img]', d)) { const u = await getPhotoURL(img.dataset.img); if (u) img.src = u; }
   renderTimerBar();
   d.onclick = async e => {
-    const b = e.target.closest('[data-act],[data-del-entry]');
+    const b = e.target.closest('[data-act],[data-edit-entry]');
     if (!b) return;
-    if (b.dataset.delEntry) {
-      if (confirm('¿Borrar este movimiento?')) { await remove('entries', b.dataset.delEntry); openWatch(id); }
-      return;
+    if (b.dataset.editEntry) {
+      const entry = S.entries.find(x => x.id === b.dataset.editEntry);
+      return entry.kind === 'time' ? timeForm(w, entry) : costForm(w, entry);
     }
     const act = b.dataset.act;
     if (act === 'close') closeWatch();
@@ -434,11 +528,14 @@ function sheet(html, onSubmit, onReady, opts = {}) {
   panel.innerHTML = html;
   sh.hidden = false;
   const close = (cancelled) => { sh.hidden = true; panel.innerHTML = ''; currentSheet = null; if (cancelled && opts.onCancel) opts.onCancel(); };
-  currentSheet = { close, guard: opts.guard };
+  // Si has escrito algo, no se cierra sin preguntar
+  let touched = false;
+  currentSheet = { close, guard: opts.guard || (() => !touched || confirm('¿Salir sin guardar? Se perderá lo que has escrito.')) };
   $('.sheet-backdrop', sh).onclick = requestCloseSheet;
   $$('[data-close]', panel).forEach(b => b.onclick = requestCloseSheet);
   wirePickers(panel);
   const form = $('form', panel);
+  if (form) form.addEventListener('input', () => { touched = true; });
   if (form) form.onsubmit = async e => {
     e.preventDefault();
     const data = Object.fromEntries(new FormData(form));
@@ -449,30 +546,29 @@ function sheet(html, onSubmit, onReady, opts = {}) {
   onReady && onReady(panel, close);
   return close;
 }
-const platformList = () => '';
 // Desplegables con la opción de añadir uno nuevo (las listas se guardan en Ajustes)
-function pickerOptions(list) {
-  if (list === 'platforms') {
-    const used = S.watches.flatMap(w => [w.purchasePlatform, w.salePlatform, w.listedPlatform]).concat(S.lots.map(l => l.platform));
-    return [...new Set([...S.settings.platforms, ...used.filter(Boolean)])];
-  }
-  return [...new Set([...S.settings.conditions, ...S.watches.map(w => w.condition).filter(Boolean)])];
+function platformOptions() {
+  const used = S.watches.flatMap(w => [w.purchasePlatform, w.salePlatform, w.listedPlatform]).concat(S.lots.map(l => l.platform));
+  return [...new Set([...S.settings.platforms, ...used.filter(Boolean)])];
 }
-function picker(name, label, value, list, full = false) {
-  const opts = pickerOptions(list);
+function platformSel(name, label, value, full) {
+  const opts = platformOptions();
   if (value && !opts.includes(value)) opts.push(value);
-  return `<label class="${full ? 'full' : ''}">${label}<select name="${name}" data-list="${list}">
+  return `<label class="${full ? 'full' : ''}">${label}<select name="${name}" data-list="platforms">
     <option value="">—</option>${opts.map(o => `<option ${o === value ? 'selected' : ''}>${esc(o)}</option>`).join('')}
-    <option value="__new">➕ Añadir otro…</option></select></label>`;
+    <option value="__new">+ Añadir otro…</option></select></label>`;
 }
-const platformSel = (name, label, value, full) => picker(name, label, value, 'platforms', full);
+// Un valor antiguo fuera de la lista se conserva hasta que elijas otro, pero no se ofrece como opción
+const conditionSel = value => `<label>Estado físico<select name="condition"><option value="">—</option>
+  ${value && !CONDITIONS.includes(value) ? `<option value="${esc(value)}" selected hidden>${esc(value)}</option>` : ''}
+  ${CONDITIONS.map(o => `<option ${o === value ? 'selected' : ''}>${o}</option>`).join('')}</select></label>`;
 function wirePickers(root) {
   root.addEventListener('focusin', e => { if (e.target.matches && e.target.matches('select[data-list]')) e.target.dataset.prev = e.target.value; });
   root.addEventListener('change', async e => {
     const sel = e.target;
     if (!sel.matches || !sel.matches('select[data-list]') || sel.value !== '__new') return;
     const list = sel.dataset.list;
-    const v = (prompt(list === 'platforms' ? 'Nombre del sitio (p. ej. Wallapop):' : 'Nuevo estado físico:') || '').trim();
+    const v = (prompt('Nombre del sitio (p. ej. Wallapop):') || '').trim();
     if (!v) { sel.value = sel.dataset.prev || ''; return; }
     if (!S.settings[list].includes(v)) { S.settings[list].push(v); await saveSettings(); }
     let opt = [...sel.options].find(o => o.value === v);
@@ -483,7 +579,7 @@ function wirePickers(root) {
 }
 const input = (name, label, v, attrs = '', full = false) =>
   `<label class="${full ? 'full' : ''}">${label}<input name="${name}" value="${esc(v ?? '')}" ${attrs}></label>`;
-const money = (name, label, v, full) => input(name, label, v, 'inputmode="decimal" placeholder="0"', full);
+const money = (name, label, v, full) => input(name, label, typeof v === 'number' ? String(v).replace('.', ',') : v, 'inputmode="decimal" placeholder="0"', full);
 const buttons = (ok = 'Guardar') => `<div class="btnrow"><button type="button" class="btn" data-close>Cancelar</button><button class="btn primary">${ok}</button></div>`;
 
 // Borrador del formulario: se guarda mientras escribes, para no perder nada si Android
@@ -518,54 +614,70 @@ function watchForm(w, draft) {
     <form class="form" autocomplete="off">
       <div class="full"><div class="small muted">Fotos (la marcada es la portada; toca una para elegirla)</div><div class="photos-edit" id="pe"></div>
         <div class="btnrow" style="margin-top:8px">
-          <label class="btn" style="text-align:center">📷 Hacer foto<input type="file" accept="image/*" capture="environment" data-cam hidden></label>
-          <label class="btn" style="text-align:center">🖼️ Galería<input type="file" accept="image/*" multiple data-gal hidden></label>
+          <label class="btn" style="text-align:center">${ic('camera')} Hacer foto<input type="file" accept="image/*" capture="environment" data-cam hidden></label>
+          <label class="btn" style="text-align:center">${ic('image')} Galería<input type="file" accept="image/*" multiple data-gal hidden></label>
         </div></div>
       ${input('brand', 'Marca', w.brand, 'list="brands" placeholder="Seiko, Omega…"')}
       ${input('model', 'Modelo', w.model, 'placeholder="Seamaster, 5…"')}
-      ${input('reference', 'Referencia', w.reference)}
-      ${input('serial', 'Nº de serie', w.serial)}
-      ${input('year', 'Año', w.year, 'inputmode="numeric" placeholder="aprox."')}
-      ${input('caliber', 'Calibre', w.caliber)}
-      <label>Movimiento<select name="movement">${['', 'Automático', 'Manual', 'Cuarzo', 'Mecacuarzo', 'Otro'].map(m => `<option ${w.movement === m ? 'selected' : ''}>${m}</option>`).join('')}</select></label>
-      ${picker('condition', 'Estado físico', w.condition, 'conditions')}
-      ${input('size', 'Diámetro', w.size, 'placeholder="38 mm"')}
-      ${input('material', 'Material', w.material, 'placeholder="Acero, chapado…"')}
-      <label class="check"><input type="checkbox" name="box" ${w.box ? 'checked' : ''}> Trae caja</label>
-      <label class="check"><input type="checkbox" name="papers" ${w.papers ? 'checked' : ''}> Trae papeles</label>
-      <div class="sep">Compra</div>
-      <label class="full">Lote<select name="lotId"><option value="">— Compra individual —</option>${lotOpts}</select></label>
-      <div class="hint">Si es de un lote, el coste del lote se reparte a partes iguales y el precio de compra de aquí se ignora.</div>
       ${money('purchasePrice', 'Precio de compra (€)', w.purchasePrice)}
       ${money('purchaseShipping', 'Envío de la compra (€)', w.purchaseShipping)}
-      ${input('purchaseDate', 'Fecha de compra', w.purchaseDate, 'type="date"')}
+      <div class="hint" id="lotHint">El precio sale del lote, a partes iguales.</div>
       ${platformSel('purchasePlatform', 'Dónde lo compré', w.purchasePlatform)}
-      ${input('seller', 'Vendedor (opcional)', w.seller, '', true)}
-      <div class="sep">Venta</div>
+      ${input('purchaseDate', 'Fecha de compra', w.purchaseDate, 'type="date"')}
       ${money('targetPrice', 'Precio objetivo (€)', w.targetPrice)}
       <label>Estado<select name="status">${Object.entries(STATUSES).map(([k, v]) => `<option value="${k}" ${w.status === k ? 'selected' : ''}>${v.label}</option>`).join('')}</select></label>
-      <label class="full">Notas<textarea name="notes" placeholder="Qué le pasa, qué le he hecho, ideas…">${esc(w.notes || '')}</textarea></label>
+      ${w.status === 'a_la_venta' && !isNew ? money('listedPrice', 'Precio publicado (€)', w.listedPrice, true) : ''}
+      <details class="more full" ${isNew && !draft ? '' : 'open'}><summary>Más detalles</summary><div class="form">
+        ${conditionSel(w.condition)}
+        <label>Movimiento<select name="movement">${['', 'Automático', 'Manual', 'Cuarzo', 'Mecacuarzo', 'Otro'].map(m => `<option ${w.movement === m ? 'selected' : ''}>${m}</option>`).join('')}</select></label>
+        ${input('reference', 'Referencia', w.reference)}
+        ${input('serial', 'Nº de serie', w.serial)}
+        ${input('year', 'Año', w.year, 'inputmode="numeric" placeholder="aprox."')}
+        ${input('caliber', 'Calibre', w.caliber)}
+        ${input('size', 'Diámetro', w.size, 'placeholder="38 mm"')}
+        ${input('material', 'Material', w.material, 'placeholder="Acero, chapado…"')}
+        <label class="check"><input type="checkbox" name="box" ${w.box ? 'checked' : ''}> Trae caja</label>
+        <label class="check"><input type="checkbox" name="papers" ${w.papers ? 'checked' : ''}> Trae papeles</label>
+        <label class="full">Lote<select name="lotId"><option value="">— Compra individual —</option>${lotOpts}</select></label>
+        ${input('seller', 'Vendedor (opcional)', w.seller, '', true)}
+        <label class="full">Notas<textarea name="notes" placeholder="Qué le pasa, qué le he hecho, ideas…">${esc(w.notes || '')}</textarea></label>
+      </div></details>
       <datalist id="brands">${[...new Set(S.watches.map(x => x.brand).filter(Boolean))].map(b => `<option value="${esc(b)}">`).join('')}</datalist>
       <div class="full">${buttons(isNew ? 'Añadir reloj' : 'Guardar')}</div>
     </form>`,
     async () => {
       const data = readForm(formEl);
       const before = S.watches.find(x => x.id === w.id);
-      const prevStatus = before ? before.status : w.status;
-      Object.assign(w, data, { lotId: data.lotId || null });
+      const prevStatus = before ? before.status : 'comprado';
+      const lotId = data.lotId || null;
+      if (lotId && lotId !== (before?.lotId || null) && watchesInLot(lotId).some(x => !STATUSES[x.status]?.open)
+        && !confirm('Este lote ya tiene relojes vendidos o cerrados. Su beneficio no cambia, pero el resto del coste se repartirá también con este reloj. ¿Seguir?')) return false;
+      // Vender, publicar, devolver o deshacer una venta necesita más datos: se guarda la ficha y se pide después
+      const wanted = data.status;
+      const ask = wanted !== prevStatus && (prevStatus === 'vendido' || ['vendido', 'a_la_venta', 'devuelto'].includes(wanted));
+      if (ask) data.status = prevStatus;
+      if (lotId !== (before?.lotId || null)) w.lotShare = null;
+      Object.assign(w, data, { lotId });
       for (const old of (before?.photos || [])) if (!photos.includes(old)) { await dbDel('photos', old); photoURL.delete(old); }
       for (const id of newIds) if (!photos.includes(id)) { await dbDel('photos', id); photoURL.delete(id); }
       w.photos = photos; w.coverId = photos.includes(cover) ? cover : photos[0] || null;
       if (!isNew && prevStatus !== w.status) (w.history ||= []).push({ date: today(), status: w.status });
-      await save('watches', w);
+      await saveWatch(w);
       clearDraft();
       toast(isNew ? 'Reloj añadido' : 'Guardado');
       if (isNew) { render(); openWatch(w.id); } else refresh();
+      if (ask) setTimeout(() => wanted === 'vendido' ? sellForm(w) : statusForm(w, wanted), 50);
     },
     panel => {
       formEl = $('form', panel);
       formEl.addEventListener('input', saveDraft);
       formEl.addEventListener('change', saveDraft);
+      const lotUI = () => {
+        const inLot = !!formEl.lotId.value;
+        for (const n of ['purchasePrice', 'purchaseShipping']) formEl[n].closest('label').hidden = inLot;
+        $('#lotHint', panel).hidden = !inLot;
+      };
+      formEl.lotId.addEventListener('change', lotUI); lotUI();
       const pe = $('#pe', panel);
       const addFiles = async files => {
         for (const f of files) {
@@ -596,54 +708,64 @@ function watchForm(w, draft) {
     });
 }
 
+const delBtn = '<button type="button" class="btn danger full" data-del>Borrar</button>';
+const wireEntryDelete = entry => (panel, close) => {
+  const b = $('[data-del]', panel);
+  if (b) b.onclick = async () => { if (confirm('¿Borrar este movimiento?')) { await remove('entries', entry.id); close(); refresh(); } };
+};
 function costForm(w, entry) {
-  const e = entry || { id: uid(), watchId: w.id, kind: 'cost', date: today(), type: 'reparacion' };
+  const e = entry ? { ...entry } : { id: uid(), watchId: w.id, kind: 'cost', date: today(), type: 'reparacion' };
+  const types = Object.entries(COST_TYPES).filter(([k]) => k !== 'comision' || e.type === k);
   sheet(`
-    <h2>Añadir gasto · ${esc(watchName(w))}</h2>
+    <h2>${entry ? 'Editar' : 'Añadir'} gasto · ${esc(watchName(w))}</h2>
     <form class="form">
-      <label class="full">Tipo<select name="type">${Object.entries(COST_TYPES).map(([k, v]) => `<option value="${k}" ${e.type === k ? 'selected' : ''}>${v.ico} ${v.label}</option>`).join('')}</select></label>
+      <label class="full">Tipo<select name="type">${types.map(([k, v]) => `<option value="${k}" ${e.type === k ? 'selected' : ''}>${v.label}</option>`).join('')}</select></label>
       ${input('concept', 'Concepto', e.concept, 'placeholder="Cristal mineral 30 mm, corona…"', true)}
       ${money('amount', 'Importe (€)', e.amount)}
       ${input('date', 'Fecha', e.date, 'type="date"')}
       ${input('note', 'Nota (opcional)', e.note, 'placeholder="Proveedor, relojero…"', true)}
+      <div class="hint">La comisión y el envío de la venta se ponen al vender, no aquí.</div>
       <div class="hint">Las piezas sacadas de un reloj donante no hace falta apuntarlas aquí: el donante pasa a «Para piezas» y su coste cuenta como pérdida.</div>
-      <div class="full">${buttons('Añadir')}</div>
+      <div class="full">${buttons(entry ? 'Guardar' : 'Añadir')}</div>
+      ${entry ? delBtn : ''}
     </form>`,
     async d => {
       if (!num(d.amount)) { toast('Pon un importe'); return false; }
       Object.assign(e, d, { amount: num(d.amount) });
       await save('entries', e);
-      toast('Gasto añadido'); refresh();
-    });
+      toast(entry ? 'Gasto guardado' : 'Gasto añadido'); refresh();
+    }, wireEntryDelete(entry));
 }
 
-function timeForm(w) {
+function timeForm(w, entry) {
+  const mins = entry ? Math.round(num(entry.minutes)) : 0;
   sheet(`
-    <h2>Apuntar horas a mano</h2>
+    <h2>${entry ? 'Editar horas' : 'Apuntar horas a mano'}</h2>
     <form class="form">
-      ${input('h', 'Horas', '', 'inputmode="numeric" placeholder="0"')}
-      ${input('m', 'Minutos', '', 'inputmode="numeric" placeholder="0"')}
-      ${input('date', 'Fecha', today(), 'type="date"', true)}
-      ${input('note', 'Qué hiciste (opcional)', '', 'placeholder="Desmontar, limpiar, ajustar…"', true)}
-      <div class="full">${buttons('Añadir')}</div>
+      ${input('h', 'Horas', entry ? Math.floor(mins / 60) : '', 'inputmode="numeric" placeholder="0"')}
+      ${input('m', 'Minutos', entry ? mins % 60 : '', 'inputmode="numeric" placeholder="0"')}
+      ${input('date', 'Fecha', entry ? entry.date : today(), 'type="date"', true)}
+      ${input('note', 'Qué hiciste (opcional)', entry?.note, 'placeholder="Desmontar, limpiar, ajustar…"', true)}
+      <div class="full">${buttons(entry ? 'Guardar' : 'Añadir')}</div>
+      ${entry ? delBtn : ''}
     </form>`,
     async d => {
       const minutes = num(d.h) * 60 + num(d.m);
       if (!minutes) { toast('Pon algo de tiempo'); return false; }
-      await save('entries', { id: uid(), watchId: w.id, kind: 'time', minutes, date: d.date, note: d.note });
-      toast('Horas añadidas'); refresh();
-    });
+      await save('entries', { ...(entry || { id: uid(), watchId: w.id, kind: 'time' }), minutes, date: d.date, note: d.note });
+      toast(entry ? 'Horas guardadas' : 'Horas añadidas'); refresh();
+    }, wireEntryDelete(entry));
 }
 
 function timerSheet(w) {
   if (S.timer && S.timer.watchId === w.id) return stopTimer();
   sheet(`
-    <h2>⏱ Tiempo de trabajo</h2>
+    <h2>Tiempo de trabajo</h2>
     <p class="muted">${esc(watchName(w))}</p>
     ${S.timer ? `<p class="banner">Ya hay un cronómetro en marcha con otro reloj. Si empiezas aquí, se parará y guardará el otro.</p>` : ''}
     <div class="btnrow">
-      <button class="btn primary" data-start>▶ Empezar cronómetro</button>
-      <button class="btn" data-manual>✍️ Apuntar a mano</button>
+      <button class="btn primary" data-start>${ic('timer')} Empezar cronómetro</button>
+      <button class="btn" data-manual>${ic('edit')} Apuntar a mano</button>
     </div>
     <div class="btnrow"><button class="btn" data-close>Cancelar</button></div>`,
     null,
@@ -672,40 +794,58 @@ function renderTimerBar() {
   const w = S.watches.find(x => x.id === S.timer.watchId);
   const draw = () => bars.forEach(b => {
     b.hidden = false; b.className = 'timer-bar';
-    b.innerHTML = `<span>⏱</span><span class="grow">${esc(w ? watchName(w) : 'Reloj')}</span><b>${fmtClock(Date.now() - S.timer.start)}</b><button data-stop>Parar</button>`;
+    b.innerHTML = `${ic('timer')}<span class="grow">${esc(w ? watchName(w) : 'Reloj')}</span><b>${fmtClock(Date.now() - S.timer.start)}</b><button data-stop>Parar</button>`;
     $('[data-stop]', b).onclick = () => stopTimer();
   });
   draw();
   timerTick = setInterval(() => bars.forEach(b => { const x = $('b', b); if (x) x.textContent = fmtClock(Date.now() - S.timer.start); }), 1000);
 }
 
-function statusForm(w) {
+// Deshace una venta: quita sus datos y lo deja apuntado en el historial
+function annulSale(w, date, why) {
+  (w.history ||= []).push({ date, status: w.status, note: [why, num(w.salePrice) ? `venta de ${eur(num(w.salePrice))} anulada` : 'venta anulada'].filter(Boolean).join(' · ') });
+  for (const k of ['salePrice', 'saleDate', 'salePlatform', 'buyer', 'saleCommission', 'saleShipping']) delete w[k];
+}
+function statusForm(w, preset) {
+  const sold = w.status === 'vendido';
+  const label = k => sold && k === 'devuelto' ? 'Devuelto por el comprador' : STATUSES[k].label;
   sheet(`
     <h2>Cambiar estado</h2>
     <form class="form">
-      <label class="full">Nuevo estado<select name="status" id="stSel">${Object.entries(STATUSES).map(([k, v]) => `<option value="${k}" ${w.status === k ? 'selected' : ''}>${v.label}</option>`).join('')}</select></label>
+      <label class="full">Nuevo estado<select name="status" id="stSel">${Object.keys(STATUSES).map(k => `<option value="${k}" ${(preset || w.status) === k ? 'selected' : ''}>${label(k)}</option>`).join('')}</select></label>
       <div class="full" id="stExtra"></div>
       ${input('date', 'Fecha', today(), 'type="date"')}
       ${input('note', 'Nota (opcional)', '')}
-      ${platformList()}
       <div class="full">${buttons()}</div>
     </form>`,
     async d => {
       if (d.status === 'vendido') { setTimeout(() => sellForm(w), 50); return; }
+      if (sold && d.status === 'devuelto') {
+        w.status = 'comprado';
+        annulSale(w, d.date, ['Devuelto por el comprador', d.note].filter(Boolean).join(' · '));
+        if (num(d.lost)) await save('entries', { id: uid(), watchId: w.id, kind: 'cost', type: 'otro', concept: 'Gastos de la devolución', amount: num(d.lost), date: d.date });
+        await saveWatch(w); toast('Venta anulada: vuelve a estar en stock'); refresh();
+        return;
+      }
       const prev = w.status;
       w.status = d.status;
       if (d.status === 'a_la_venta') Object.assign(w, { listedPrice: d.listedPrice, listedPlatform: d.listedPlatform, listedDate: d.date });
       if (d.status === 'devuelto') Object.assign(w, { refundAmount: d.refundAmount, refundDate: d.date });
-      if (prev !== d.status || d.note) (w.history ||= []).push({ date: d.date, status: d.status, note: d.note });
-      await save('watches', w); toast('Estado actualizado'); refresh();
+      if (sold) annulSale(w, d.date, d.note);
+      else if (prev !== d.status || d.note) (w.history ||= []).push({ date: d.date, status: d.status, note: d.note });
+      await saveWatch(w); toast('Estado actualizado'); refresh();
     },
     panel => {
       const sel = $('#stSel', panel), ex = $('#stExtra', panel);
       const draw = () => {
-        ex.innerHTML = sel.value === 'a_la_venta' ? `<div class="form">${money('listedPrice', 'Precio publicado (€)', w.listedPrice || w.targetPrice)}${platformSel('listedPlatform', 'Plataforma', w.listedPlatform)}</div>`
-          : sel.value === 'devuelto' ? `<div class="form">${money('refundAmount', 'Dinero que me devolvieron (€)', w.refundAmount, true)}<div class="hint">Para cuando devuelves un reloj a quien te lo vendió.</div></div>`
-          : sel.value === 'para_piezas' ? `<div class="hint">Se da por cerrado y su coste cuenta como pérdida (lo usas de donante).</div>`
-          : sel.value === 'vendido' ? `<div class="hint">Al guardar se abre el formulario de venta.</div>` : '';
+        const v = sel.value;
+        const undo = sold && v !== 'vendido' ? `<div class="hint">Se anula la venta${num(w.salePrice) ? ` de ${eur(num(w.salePrice))}` : ''}${v === 'devuelto' ? ' y el reloj vuelve al stock como «Comprado»' : ''}.</div>` : '';
+        const body = sold && v === 'devuelto' ? money('lost', 'Lo que pierdo con la devolución, p. ej. envíos (€, opcional)', '', true)
+          : v === 'a_la_venta' ? money('listedPrice', 'Precio publicado (€)', w.listedPrice || w.targetPrice) + platformSel('listedPlatform', 'Plataforma', w.listedPlatform)
+          : v === 'devuelto' ? money('refundAmount', 'Dinero que me devolvieron (€)', w.refundAmount, true) + '<div class="hint">Para cuando devuelves un reloj a quien te lo vendió.</div>'
+          : v === 'para_piezas' ? '<div class="hint">Se da por cerrado y su coste cuenta como pérdida (lo usas de donante).</div>'
+          : v === 'vendido' ? '<div class="hint">Al guardar se abre el formulario de venta.</div>' : '';
+        ex.innerHTML = undo || body ? `<div class="form">${body}${undo}</div>` : '';
       };
       sel.onchange = draw; draw();
     });
@@ -713,8 +853,9 @@ function statusForm(w) {
 
 function sellForm(w) {
   const c = calc(w);
+  const dup = c.costs.filter(e => e.type === 'comision' || e.type === 'envio');
   sheet(`
-    <h2>💶 Venta · ${esc(watchName(w))}</h2>
+    <h2>Venta · ${esc(watchName(w))}</h2>
     <form class="form">
       ${money('salePrice', 'Precio de venta (€)', w.salePrice || w.listedPrice || '')}
       ${input('saleDate', 'Fecha de venta', w.saleDate || today(), 'type="date"')}
@@ -722,15 +863,15 @@ function sellForm(w) {
       ${input('buyer', 'Comprador (opcional)', w.buyer)}
       ${money('saleCommission', 'Comisión de la plataforma (€)', w.saleCommission)}
       ${money('saleShipping', 'Envío que pagué yo (€)', w.saleShipping)}
+      ${dup.length ? `<div class="hint">Ya hay ${eur(dup.reduce((a, e) => a + num(e.amount), 0))} en gastos de envío o comisión en su ficha. Si son de esta venta, no los repitas aquí.</div>` : ''}
       <div class="full panel" style="margin:4px 0 0" id="preview"></div>
-      ${platformList()}
       <div class="full">${buttons('Guardar venta')}</div>
     </form>`,
     async d => {
       if (!num(d.salePrice)) { toast('Pon el precio de venta'); return false; }
       if (w.status !== 'vendido') (w.history ||= []).push({ date: d.saleDate, status: 'vendido' });
       Object.assign(w, d, { status: 'vendido' });
-      await save('watches', w); toast('¡Venta guardada!'); refresh();
+      await saveWatch(w); toast('¡Venta guardada!'); refresh();
     },
     panel => {
       const f = $('form', panel), pv = $('#preview', panel);
@@ -741,7 +882,7 @@ function sellForm(w) {
           <div class="row"><span>Cobras neto</span><span class="num">${eur(net)}</span></div>
           <div class="row total"><span>Beneficio</span><span class="num ${cls(p)}">${eurSigned(p)}</span></div></div>`;
       };
-      f.oninput = upd; upd();
+      f.addEventListener('input', upd); upd();
     });
 }
 
@@ -754,20 +895,20 @@ function renderLots() {
     const res = closed.reduce((a, c) => a + c.profit, 0);
     return `<div class="panel">
       <div style="display:flex;justify-content:space-between;gap:8px;align-items:start">
-        <div><h2 style="margin:0">📦 ${esc(l.name)}</h2><div class="small muted">${fmtDate(l.date)}${l.platform ? ' · ' + esc(l.platform) : ''}</div></div>
-        <button class="icon-btn" data-edit-lot="${l.id}">✏️</button>
+        <div><h2 style="margin:0">${esc(l.name)}</h2><div class="small muted">${fmtDate(l.date)}${l.platform ? ' · ' + esc(l.platform) : ''}</div></div>
+        <button class="icon-btn" data-edit-lot="${l.id}" aria-label="Editar">${ic('edit')}</button>
       </div>
       <div class="rows" style="margin-top:8px">
         <div class="row"><span>Coste del lote</span><span class="num">${eur(lotCost(l))}</span></div>
-        <div class="row"><span>Por reloj (${ws.length})</span><span class="num">${ws.length ? eur(lotCost(l) / ws.length) : '—'}</span></div>
+        <div class="row"><span>Relojes</span><span class="num">${ws.length}</span></div>
         <div class="row"><span>Resultado de los cerrados (${closed.length}/${ws.length})</span><span class="num ${cls(res)}">${closed.length ? eurSigned(res) : '—'}</span></div>
       </div>
       <div class="list">${ws.map(w => { const c = calc(w); return `<div class="item" data-open="${w.id}" style="cursor:pointer">
-        <div class="thumb" ${w.photos?.length ? `data-photo="${w.coverId || w.photos[0]}"` : ''}>⌚</div>
+        <div class="thumb" ${w.photos?.length ? `data-photo="${w.coverId || w.photos[0]}"` : ''}>${ic('watch')}</div>
         <div class="grow"><div class="t">${esc(watchName(w))}</div><span class="badge st-${w.status}">${STATUSES[w.status].label}</span></div>
         <div class="num ${c.closed ? cls(c.profit) : ''}">${c.closed ? eurSigned(c.profit) : eur(c.total)}</div></div>`; }).join('') || '<div class="muted small" style="padding-top:8px">Sin relojes. Añade relojes y elige este lote en su ficha.</div>'}</div>
     </div>`;
-  }).join('') : `<div class="empty"><div class="big">📦</div>Un lote es una carpeta: pones lo que te costó y los relojes que venían dentro, y el coste se reparte a partes iguales.<br><br>Pulsa <b>+</b> para crear uno.</div>`;
+  }).join('') : `<div class="empty"><div class="big">${ic('box')}</div>Un lote es una carpeta: pones lo que te costó y los relojes que venían dentro, y el coste se reparte a partes iguales.<br><br>Pulsa <b>+</b> para crear uno.</div>`;
   fillPhotos($('#view'));
   $$('[data-edit-lot]').forEach(b => b.onclick = () => lotForm(S.lots.find(l => l.id === b.dataset.editLot)));
 }
@@ -783,15 +924,21 @@ function lotForm(lot) {
       ${input('date', 'Fecha', lot.date, 'type="date"')}
       ${platformSel('platform', 'Dónde lo compré', lot.platform)}
       ${isNew ? `${input('count', 'Crear ya relojes vacíos (nº)', '2', 'inputmode="numeric"', true)}<div class="hint">Se crean fichas en blanco dentro del lote para que luego les pongas marca, fotos, etc.</div>` : ''}
-      ${platformList()}
       <div class="full">${buttons()}</div>
       ${isNew ? '' : '<button type="button" class="btn danger full" data-dellot>Borrar lote (los relojes se quedan como compra individual)</button>'}
     </form>`,
     async d => {
       const count = Math.min(20, Math.max(0, Math.round(num(d.count))));
       delete d.count;
+      const before = lotCost(lot);
       Object.assign(lot, d);
       await save('lots', lot);
+      // Si corriges el precio del lote, las partes ya fijadas se corrigen en proporción
+      const ws = watchesInLot(lot.id), after = lotCost(lot);
+      if (!isNew && Math.abs(after - before) > 0.005) for (const w of ws) if (w.lotShare != null) {
+        w.lotShare = before ? w.lotShare * after / before : after / ws.length;
+        await save('watches', w);
+      }
       if (isNew) for (let i = 0; i < count; i++)
         await save('watches', { id: uid(), createdAt: Date.now() + i, status: 'comprado', lotId: lot.id, brand: '', model: `Reloj ${i + 1} de ${lot.name}`, purchaseDate: lot.date, purchasePlatform: lot.platform, photos: [], history: [] });
       toast('Lote guardado'); render();
@@ -799,8 +946,16 @@ function lotForm(lot) {
     (panel, close) => {
       const del = $('[data-dellot]', panel);
       if (del) del.onclick = async () => {
-        if (!confirm('¿Borrar el lote? Los relojes se quedan pero sin coste de compra.')) return;
-        for (const w of watchesInLot(lot.id)) { w.lotId = null; await save('watches', w); }
+        const ws = watchesInLot(lot.id), saved = S.lots.find(l => l.id === lot.id);
+        if (!confirm(ws.length ? '¿Borrar el lote? Cada reloj se queda como compra individual, con su parte del coste.' : '¿Borrar el lote? No tiene relojes, así que su coste desaparece de las cuentas.')) return;
+        // Reparto en céntimos exactos: el último se lleva el pico
+        let left = Math.round(lotCost(saved) * 100);
+        const parts = ws.map((w, i) => { const p = i === ws.length - 1 ? left : Math.round(lotShare(saved, w) * 100); left -= p; return p / 100; });
+        for (const [i, w] of ws.entries()) {
+          Object.assign(w, { lotId: null, lotShare: null, purchasePrice: parts[i], purchaseShipping: '',
+            purchaseDate: w.purchaseDate || saved.date, purchasePlatform: w.purchasePlatform || saved.platform });
+          await save('watches', w);
+        }
         await remove('lots', lot.id); close(); render();
       };
     });
@@ -810,24 +965,23 @@ function lotForm(lot) {
 function renderFinance() {
   const T = totals();
   const potential = T.stockTarget - T.stockCost;
-  const perHour = T.hours > 0.01 ? T.net / T.hours : null;
+  const closedHours = T.closed.reduce((a, x) => a + x.c.hours, 0);
+  const perHour = closedHours > 0.01 ? T.realized / closedHours : null;
+  const fold = (id, title, body) => `<details class="panel fold" data-fold="${id}" ${ui.open.has(id) ? 'open' : ''}><summary>${title}</summary>${body}</details>`;
   $('#view').innerHTML = `
     <div class="btnrow" style="margin-bottom:12px">
-      <button class="btn dark" data-add-cap>💶 Meter / sacar dinero</button>
-      <button class="btn" data-add-exp>🧰 Gasto general</button>
+      <button class="btn dark" data-add-cap>${ic('wallet')} Meter / sacar dinero</button>
+      <button class="btn" data-add-exp>${ic('tools')} Gasto general</button>
     </div>
     <div class="kpis">
-      <div class="kpi hero"><div class="l">Beneficio neto (ventas − gastos generales)</div><div class="v num">${eurSigned(T.net)}</div>
-        <div class="s">${T.closed.length} relojes cerrados · ${T.winners} con ganancia · ${T.losers} con pérdida</div></div>
-      <div class="kpi" data-add-cap style="cursor:pointer"><div class="l">Puesto de mi bolsillo ✏️</div><div class="v num">${eur(T.capitalIn)}</div><div class="s">${T.capitalAuto > 0.005 ? `${eur(T.capitalManual)} a mano · ${eur(T.capitalAuto)} automático` : T.capitalIn ? 'Toca para añadir más' : 'Toca para apuntar tu capital'}</div></div>
+      <div class="kpi hero"><div class="l">Beneficio neto</div><div class="v num">${eurSigned(T.net)}</div>
+        <div class="s">Relojes cerrados menos gastos generales</div><div class="s">${T.closed.length} cerrados · ${T.winners} con ganancia · ${T.losers} con pérdida</div></div>
+      <div class="kpi" data-add-cap style="cursor:pointer"><div class="l">Puesto de mi bolsillo ${ic('edit')}</div><div class="v num">${eur(T.capitalIn)}</div><div class="s">${T.capitalAuto > 0.005 ? `${eur(T.capitalManual)} a mano · ${eur(T.capitalAuto)} automático` : T.capitalIn ? 'Toca para añadir más' : 'Toca para apuntar tu capital'}</div></div>
       <div class="kpi"><div class="l">Caja estimada</div><div class="v num ${T.cash < 0 ? 'neg' : ''}">${eur(T.cash)}</div><div class="s">${T.cash < 0 ? 'Falta apuntar aportaciones' : 'Dinero libre para reinvertir'}</div></div>
-      <div class="kpi"><div class="l">En stock (materia prima)</div><div class="v num">${eur(T.stockCost)}</div><div class="s">${T.open.length} relojes, a coste</div></div>
-      <div class="kpi"><div class="l">Stock a precio objetivo</div><div class="v num">${eur(T.stockTarget)}</div><div class="s ${cls(potential)}">${eurSigned(potential)} potencial</div></div>
-      <div class="kpi"><div class="l">Patrimonio (caja + stock)</div><div class="v num">${eur(T.cash + T.stockCost)}</div><div class="s">Frente a ${eur(T.capitalIn)} aportados</div></div>
-      <div class="kpi"><div class="l">Horas trabajadas</div><div class="v num">${T.hours.toFixed(1)} h</div><div class="s">${perHour != null ? `${eur(perHour)} por hora` : 'Sin horas apuntadas'}</div></div>
+      <div class="kpi wide"><div class="l">En stock (materia prima)</div><div class="v num">${eur(T.stockCost)}</div><div class="s">${T.open.length} relojes, a coste · a precio objetivo ${eur(T.stockTarget)} (<span class="${cls(potential)}">${eurSigned(potential)}</span>)</div></div>
     </div>
 
-    <div class="panel"><h2>Balance general</h2><div class="rows">
+    ${fold('balance', 'Balance general', `<div class="rows">
       <div class="row"><span>Capital aportado a mano</span><span class="num">${eur(T.capitalManual)}</span></div>
       ${S.settings.autoCapital ? `<div class="row"><span>Aportado automáticamente (cuando no había saldo)</span><span class="num">${eur(T.capitalAuto)}</span></div>` : ''}
       <div class="row"><span>Ventas (bruto)</span><span class="num">${eur(T.grossSales)}</span></div>
@@ -840,7 +994,9 @@ function renderFinance() {
       <div class="row"><span>+ Stock a coste</span><span class="num">${eur(T.stockCost)}</span></div>
       <div class="row total"><span>Patrimonio</span><span class="num">${eur(T.cash + T.stockCost)}</span></div>
       <div class="row"><span>Ganado sobre lo aportado</span><span class="num ${cls(T.cash + T.stockCost - T.capitalIn)}">${eurSigned(T.cash + T.stockCost - T.capitalIn)}</span></div>
-    </div></div>
+      <div class="row"><span>Horas trabajadas</span><span class="num">${fmtHours(T.hours)}</span></div>
+      ${perHour != null ? `<div class="row"><span>Ganado por hora (relojes cerrados)</span><span class="num">${eur(perHour)}/h</span></div>` : ''}
+    </div>`)}
 
     <div class="panel"><h2>Evolución del beneficio acumulado</h2><div id="cumChart"></div></div>
 
@@ -848,35 +1004,36 @@ function renderFinance() {
       <div class="seg">${[['venta', 'Dónde vendo'], ['compra', 'Dónde compro']].map(([k, l]) => `<button class="${ui.finTab === k ? 'on' : ''}" data-fin="${k}">${l}</button>`).join('')}</div>
       <div id="platChart"></div></div>
 
-    <div class="panel"><h2>Mejores y peores</h2><div class="list" id="rank"></div></div>
+    ${fold('rank', 'Mejores y peores', '<div class="list" id="rank"></div>')}
 
-    <div class="panel"><h2>Movimientos de capital</h2>
+    ${fold('capital', 'Movimientos de capital', `
       <div class="hint small muted" style="margin-bottom:6px">${S.settings.autoCapital
-        ? 'Si compras o pagas algo y no hay saldo en la caja, lo que falta se apunta solo como dinero de tu bolsillo (marcado con 🤖). Aquí solo tienes que apuntar a mano lo que metas o saques por tu cuenta.'
+        ? 'Si compras o pagas algo y no hay saldo en la caja, lo que falta se apunta solo como dinero de tu bolsillo (marcado como «automático»). Aquí solo tienes que apuntar a mano lo que metas o saques por tu cuenta.'
         : 'Apunta aquí el dinero que pones de tu bolsillo (o el que sacas, en negativo).'}</div>
       <div class="list">${[...S.capital.map(x => ({ ...x, manual: true })), ...T.auto.map(x => ({ ...x, manual: false }))]
         .sort((a, b) => (b.date || '').localeCompare(a.date || '')).map(x => x.manual ? `
         <div class="item"><div class="grow"><div class="t">${esc(x.concept || (num(x.amount) >= 0 ? 'Aportación' : 'Retirada'))}</div><div class="small muted">${fmtDate(x.date)} · a mano</div></div>
-        <div class="num ${cls(num(x.amount))}">${eurSigned(num(x.amount))}</div><button class="icon-btn" data-edit-cap="${x.id}">✏️</button></div>` : `
-        <div class="item"><div class="grow"><div class="t">🤖 ${esc(x.label)}</div><div class="small muted">${fmtDate(x.date)} · automático, no había saldo</div></div>
+        <div class="num ${cls(num(x.amount))}">${eurSigned(num(x.amount))}</div><button class="icon-btn" data-edit-cap="${x.id}" aria-label="Editar">${ic('edit')}</button></div>` : `
+        <div class="item"><div class="grow"><div class="t">${ic('auto')} ${esc(x.label)}</div><div class="small muted">${fmtDate(x.date)} · automático, no había saldo</div></div>
         <div class="num pos">${eurSigned(x.amount)}</div></div>`).join('') || '<div class="muted small">Sin movimientos.</div>'}</div>
-      <button class="btn dark block" style="margin-top:10px" data-add-cap>💶 Meter / sacar dinero</button>
-    </div>
+      <button class="btn dark block" style="margin-top:10px" data-add-cap>${ic('wallet')} Meter / sacar dinero</button>
+    `)}
 
-    <div class="panel"><h2>Gastos generales</h2>
+    ${fold('gastos', 'Gastos generales', `
       <div class="hint small muted" style="margin-bottom:6px">Herramientas, consumibles, suscripciones… No se reparten entre relojes: se restan del balance.</div>
       <div class="list">${S.expenses.slice().sort((a, b) => (b.date || '').localeCompare(a.date || '')).map(x => `
         <div class="item"><div class="grow"><div class="t">${esc(x.concept || x.category)}</div><div class="small muted">${esc(x.category || '')} · ${fmtDate(x.date)}</div></div>
-        <div class="num neg">${neg0(num(x.amount))}</div><button class="icon-btn" data-edit-exp="${x.id}">✏️</button></div>`).join('') || '<div class="muted small">Sin gastos generales.</div>'}</div>
+        <div class="num neg">${neg0(num(x.amount))}</div><button class="icon-btn" data-edit-exp="${x.id}" aria-label="Editar">${ic('edit')}</button></div>`).join('') || '<div class="muted small">Sin gastos generales.</div>'}</div>
       <button class="btn dark block" style="margin-top:10px" data-add-exp>+ Añadir gasto general</button>
-    </div>`;
+    `)}`;
 
+  $$('[data-fold]').forEach(d => d.ontoggle = () => ui.open[d.open ? 'add' : 'delete'](d.dataset.fold));
   drawCumulative($('#cumChart'), T);
   drawPlatforms($('#platChart'), T);
   const ranked = T.closed.slice().sort((a, b) => b.c.profit - a.c.profit);
   const show = ranked.length > 8 ? [...ranked.slice(0, 4), null, ...ranked.slice(-4)] : ranked;
   $('#rank').innerHTML = show.map(x => x ? `<div class="item" data-open="${x.w.id}" style="cursor:pointer">
-      <div class="thumb" ${x.w.photos?.length ? `data-photo="${x.w.coverId || x.w.photos[0]}"` : ''}>⌚</div>
+      <div class="thumb" ${x.w.photos?.length ? `data-photo="${x.w.coverId || x.w.photos[0]}"` : ''}>${ic('watch')}</div>
       <div class="grow"><div class="t">${esc(watchName(x.w))}</div><div class="small muted">Invertido ${eur(x.c.total)} · ${pct(x.c.roi)}</div></div>
       <div class="num ${cls(x.c.profit)}">${eurSigned(x.c.profit)}</div></div>` : '<div class="item muted small">…</div>').join('') || '<div class="muted small">Cuando vendas relojes aparecerán aquí.</div>';
   fillPhotos($('#view'));
@@ -896,7 +1053,7 @@ function drawCumulative(el, T) {
   ev.sort((a, b) => a.date.localeCompare(b.date));
   let acc = 0;
   const pts = ev.map(e => ({ ...e, t: new Date(e.date + 'T12:00:00').getTime(), y: (acc += e.v) }));
-  const W = 600, H = 220, P = { l: 52, r: 12, t: 10, b: 26 };
+  const W = 360, H = 200, P = { l: 52, r: 12, t: 10, b: 26 };
   const t0 = pts[0].t, t1 = Math.max(pts[pts.length - 1].t, t0 + 86400000);
   const ymin = Math.min(0, ...pts.map(p => p.y)), ymax = Math.max(0, ...pts.map(p => p.y));
   const span = (ymax - ymin) || 1;
@@ -966,7 +1123,7 @@ function capitalForm(x) {
   sheet(`
     <h2>${isNew ? 'Meter / sacar dinero' : 'Editar movimiento'}</h2>
     <form class="form">
-      <label class="full">Tipo<select name="dir"><option value="in" ${num(x.amount) >= 0 ? 'selected' : ''}>➕ Meto dinero de mi bolsillo</option><option value="out" ${num(x.amount) < 0 ? 'selected' : ''}>➖ Saco dinero para mí</option></select></label>
+      <label class="full">Tipo<select name="dir"><option value="in" ${num(x.amount) >= 0 ? 'selected' : ''}>Meto dinero de mi bolsillo</option><option value="out" ${num(x.amount) < 0 ? 'selected' : ''}>Saco dinero para mí</option></select></label>
       ${money('amount', 'Importe (€)', x.amount ? Math.abs(num(x.amount)) : '')}
       ${input('date', 'Fecha', x.date, 'type="date"')}
       ${input('concept', 'Concepto', x.concept, 'placeholder="Capital inicial, adelanto…"', true)}
@@ -1005,11 +1162,14 @@ function expenseForm(x) {
 function renderSettings() {
   const last = S.settings.lastExport;
   $('#view').innerHTML = `
-    <div class="panel"><h2>💾 Copia de seguridad</h2>
+    <div class="panel"><h2>Copia de seguridad</h2>
       <p class="small muted">Tus datos viven solo en este móvil. Guarda una copia (un archivo .json con todo, fotos incluidas) y súbela a Drive o pásala al ordenador. Con ese archivo puedes restaurarlo todo en otro dispositivo.</p>
       <p class="small">Última copia: <b>${last ? new Date(last).toLocaleString('es-ES') : 'nunca'}</b></p>
-      <div class="btnrow"><button class="btn primary" data-act="export">Guardar copia</button><label class="btn" style="text-align:center">Restaurar copia<input type="file" id="imp" accept=".json,application/json" hidden></label></div>
+      <div class="btnrow"><button class="btn primary" data-act="export">Guardar copia</button><label class="btn" style="text-align:center">Restaurar copia<input type="file" id="imp" accept=".json,.txt,application/json,text/plain" hidden></label></div>
       <p class="small muted" id="storageInfo"></p>
+    </div>
+    <div class="panel"><h2>Aspecto</h2>
+      <div class="seg" style="margin:0">${[['dark', 'Oscuro'], ['light', 'Claro'], ['auto', 'Como el móvil']].map(([k, l]) => `<button class="${S.settings.theme === k ? 'on' : ''}" data-theme-set="${k}">${l}</button>`).join('')}</div>
     </div>
     <div class="panel"><h2>Dinero de tu bolsillo</h2>
       <form class="form"><label class="check full"><input type="checkbox" id="autoCap" ${S.settings.autoCapital ? 'checked' : ''}> Aportar automáticamente lo que falte cuando no hay saldo</label></form>
@@ -1023,14 +1183,10 @@ function renderSettings() {
       <p class="small muted">Las opciones del desplegable «Dónde lo compré / vendí». Una por línea. También puedes añadir una nueva desde el propio desplegable.</p>
       <form class="form" id="platForm"><label class="full"><textarea name="p" rows="6">${esc(S.settings.platforms.join('\n'))}</textarea></label><div class="full"><button class="btn dark block">Guardar</button></div></form>
     </div>
-    <div class="panel"><h2>Estados físicos</h2>
-      <p class="small muted">Las opciones del desplegable «Estado físico». Una por línea.</p>
-      <form class="form" id="condForm"><label class="full"><textarea name="p" rows="6">${esc(S.settings.conditions.join('\n'))}</textarea></label><div class="full"><button class="btn dark block">Guardar</button></div></form>
-    </div>
     <div class="panel"><h2>Cómo se calcula</h2><div class="small" style="line-height:1.55">
-      <p><b>Invertido en un reloj</b> = compra + envío de compra (o su parte del lote) + todos sus gastos.</p>
+      <p><b>Invertido en un reloj</b> = compra + envío de compra (o su parte del lote) + todos sus gastos. La parte del lote queda fijada al cerrar el reloj.</p>
       <p><b>Beneficio de un reloj vendido</b> = precio de venta − comisión − envío que pagaste − invertido.</p>
-      <p><b>Para piezas</b>: se da por cerrado y lo invertido cuenta como pérdida. <b>Devuelto</b>: el resultado es lo que te reembolsaron − lo invertido.</p>
+      <p><b>Para piezas</b>: se da por cerrado y lo invertido cuenta como pérdida. <b>Devuelto</b>: el resultado es lo que te reembolsaron − lo invertido. Si te lo devuelve un comprador, se anula la venta y vuelve al stock.</p>
       <p><b>Beneficio neto</b> = suma de beneficios de los cerrados − gastos generales.</p>
       <p><b>Dinero aportado</b> = lo que apuntas a mano + lo que se aporta solo cuando un gasto deja la caja por debajo de cero (solo la parte que falta).</p>
       <p><b>Caja estimada</b> = dinero aportado + lo cobrado − todo lo gastado. <b>Patrimonio</b> = caja + stock a coste.</p>
@@ -1040,7 +1196,7 @@ function renderSettings() {
   $('#rateForm').onsubmit = async e => { e.preventDefault(); S.settings.hourlyRate = num(e.target.rate.value); await saveSettings(); toast('Guardado'); };
   $('#platForm').onsubmit = async e => { e.preventDefault(); S.settings.platforms = e.target.p.value.split('\n').map(s => s.trim()).filter(Boolean); await saveSettings(); toast('Guardado'); };
   $('#autoCap').onchange = async e => { S.settings.autoCapital = e.target.checked; await saveSettings(); toast(e.target.checked ? 'Aportación automática activada' : 'Aportación automática desactivada'); };
-  $('#condForm').onsubmit = async e => { e.preventDefault(); S.settings.conditions = e.target.p.value.split('\n').map(s => s.trim()).filter(Boolean); await saveSettings(); toast('Guardado'); };
+  $$('[data-theme-set]').forEach(b => b.onclick = async () => { S.settings.theme = b.dataset.themeSet; applyTheme(); await saveSettings(); renderSettings(); });
   $('#imp').onchange = e => e.target.files[0] && importData(e.target.files[0]);
   if (navigator.storage?.estimate) navigator.storage.estimate().then(s => { $('#storageInfo').textContent = `Espacio usado: ${(s.usage / 1048576).toFixed(1)} MB`; });
 }
@@ -1051,29 +1207,59 @@ async function exportData() {
   const out = { app: 'fewatches', version: 1, exportedAt: new Date().toISOString(),
     data: { watches: S.watches, entries: S.entries, lots: S.lots, expenses: S.expenses, capital: S.capital, settings: S.settings, timer: S.timer },
     photos: await Promise.all(photos.map(async p => ({ id: p.id, watchId: p.watchId, data: await blobToDataURL(p.blob) }))) };
-  const name = `fewatches-copia-${today()}.json`;
-  const file = new File([JSON.stringify(out)], name, { type: 'application/json' });
-  let done = false;
-  if (navigator.canShare && navigator.canShare({ files: [file] }) && confirm('¿Quieres enviar la copia a Drive, WhatsApp, correo…?\n\nAceptar = compartir · Cancelar = guardar en Descargas')) {
-    try { await navigator.share({ files: [file], title: name }); done = true; } catch (e) { if (e.name === 'AbortError') return; }
-  }
-  if (!done) {
-    const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = name;
-    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
-  }
-  S.settings.lastExport = Date.now(); S.settings.dirtySince = null; await saveSettings();
-  toast('Copia guardada'); render();
+  const json = JSON.stringify(out), name = `fewatches-copia-${today()}`;
+  const asJson = new File([json], name + '.json', { type: 'application/json' });
+  // Chrome no deja compartir .json, así que para enviarla va el mismo contenido como .txt
+  const shareable = [asJson, new File([json], name + '.txt', { type: 'text/plain' })].find(f => navigator.canShare?.({ files: [f] }));
+  const done = async () => { S.settings.lastExport = Date.now(); S.settings.dirtySince = null; await saveSettings(); toast('Copia guardada'); render(); };
+  sheet(`
+    <h2>Copia preparada</h2>
+    <p class="muted">${S.watches.length} relojes y ${photos.length} fotos · ${(asJson.size / 1048576).toFixed(1).replace('.', ',')} MB</p>
+    ${shareable ? `<button class="btn primary block" data-share>${ic('share')} Enviar a Drive, WhatsApp, correo…</button>` : ''}
+    <button class="btn ${shareable ? '' : 'primary'} block" style="margin-top:8px" data-save>${ic('download')} Guardar en Descargas</button>
+    <button class="btn block" style="margin-top:8px" data-close>Cancelar</button>`,
+    null,
+    (panel, close) => {
+      if (shareable) $('[data-share]', panel).onclick = async () => {
+        try { await navigator.share({ files: [shareable], title: name }); } catch (e) { if (e.name !== 'AbortError') toast('No se ha podido enviar. Prueba a guardarla en Descargas.'); return; }
+        close(); await done();
+      };
+      $('[data-save]', panel).onclick = async () => {
+        const a = document.createElement('a'); a.href = URL.createObjectURL(asJson); a.download = asJson.name;
+        document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+        close(); await done();
+      };
+    });
 }
 async function importData(file) {
   let j;
   try { j = JSON.parse(await file.text()); } catch { return toast('Ese archivo no es una copia válida'); }
   if (j.app !== 'fewatches' || !j.data) return toast('Ese archivo no es una copia de FeWatches');
   if (!confirm(`Copia del ${new Date(j.exportedAt).toLocaleString('es-ES')} con ${j.data.watches?.length || 0} relojes.\n\nSe sustituirán TODOS los datos de este móvil. ¿Seguir?`)) return;
-  for (const s of STORES) await dbClear(s);
-  for (const s of ['watches', 'entries', 'lots', 'expenses', 'capital']) for (const o of j.data[s] || []) await dbPut(s, o);
-  for (const p of j.photos || []) await dbPut('photos', { id: p.id, watchId: p.watchId, blob: await (await fetch(p.data)).blob() });
-  await dbPut('kv', { key: 'settings', value: { ...DEFAULT_SETTINGS, ...(j.data.settings || {}), lastExport: Date.now(), dirtySince: null } });
-  if (j.data.timer) await dbPut('kv', { key: 'timer', value: j.data.timer });
+  // Se comprueba y prepara todo antes de tocar los datos, y se escribe de una vez: o entra entero o no cambia nada
+  try {
+    const rows = {};
+    for (const s of ['watches', 'entries', 'lots', 'expenses', 'capital']) {
+      rows[s] = j.data[s] || [];
+      if (!Array.isArray(rows[s]) || rows[s].some(o => !o || typeof o.id !== 'string')) throw new Error('Datos dañados en ' + s);
+    }
+    rows.photos = [];
+    for (const p of j.photos || []) {
+      if (typeof p?.id !== 'string' || !/^data:/.test(p.data)) throw new Error('Foto dañada');
+      rows.photos.push({ id: p.id, watchId: p.watchId, blob: await (await fetch(p.data)).blob() });
+    }
+    rows.kv = [{ key: 'settings', value: { ...DEFAULT_SETTINGS, ...(j.data.settings || {}), lastExport: Date.now(), dirtySince: null } }];
+    if (j.data.timer) rows.kv.push({ key: 'timer', value: j.data.timer });
+    await new Promise((res, rej) => {
+      const t = db.transaction(STORES, 'readwrite');
+      t.oncomplete = res; t.onerror = t.onabort = () => rej(t.error);
+      for (const s of STORES) { const st = t.objectStore(s); st.clear(); rows[s].forEach(o => st.put(o)); }
+    });
+  } catch (e) {
+    console.error(e);
+    return toast('La copia está dañada o no cabe. Tus datos siguen como estaban.');
+  }
+  clearDraft();
   photoURL.clear();
   await loadAll(); toast('Copia restaurada'); setTab('watches');
 }
@@ -1081,7 +1267,7 @@ async function wipe() {
   if (!confirm('¿Borrar TODO? Haz antes una copia si la quieres conservar.')) return;
   if (prompt('Escribe BORRAR para confirmar') !== 'BORRAR') return;
   for (const s of STORES) await dbClear(s);
-  photoURL.clear(); await loadAll(); toast('Datos borrados'); setTab('watches');
+  clearDraft(); photoURL.clear(); await loadAll(); toast('Datos borrados'); setTab('watches');
 }
 
 // ───────────────────────── Arranque ─────────────────────────
@@ -1095,6 +1281,8 @@ $$('.tabs button').forEach(b => b.onclick = () => { if (openWatchId) { openWatch
 $('#fab').onclick = () => tab === 'lots' ? lotForm() : watchForm();
 // Botón «atrás» de Android cierra la ficha en lugar de salir de la app
 window.addEventListener('popstate', () => { if (!$('#sheet').hidden) { requestCloseSheet(); history.pushState(null, ''); } else if (openWatchId) { closeWatch(); history.pushState(null, ''); } });
+
+$$('.tabs button').forEach(b => { $('span', b).innerHTML = ic({ watches: 'watch', lots: 'box', finance: 'chart', settings: 'settings' }[b.dataset.tab]); });
 
 (async function init() {
   db = await openDB();
