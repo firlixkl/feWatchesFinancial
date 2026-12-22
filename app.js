@@ -27,6 +27,7 @@ const DEFAULT_SETTINGS = {
   hourlyRate: 10,
   platforms: ['Wallapop', 'Vinted', 'eBay', 'Chrono24', 'Todocoleccion', 'Milanuncios', 'Mercadillo', 'Particular', 'Tienda', 'Otro'],
   conditions: ['Nuevo', 'Como nuevo', 'Muy bueno', 'Bueno', 'Aceptable', 'Para revisar', 'No funciona', 'Para piezas'],
+  autoCapital: true,
   lastExport: null,
 };
 
@@ -160,9 +161,41 @@ function calc(w) {
   return { buy, extra, total, hours, saleCosts, income, closed, profit, labor, profitLabor: profit - labor,
            roi: total > 0 ? profit / total : NaN, days, target, potential: target ? target - total : null, lot, costs, times };
 }
+// Recorre todos los movimientos de dinero por fecha. Cuando un gasto deja la caja en negativo,
+// lo que falta se cuenta como aportado de tu bolsillo (solo la diferencia, nunca el precio entero).
+function dayOf(d, ts) { return d || (ts ? new Date(ts).toISOString().slice(0, 10) : '0000-00-00'); }
+function autoCapital() {
+  if (!S.settings.autoCapital) return [];
+  const ev = [];
+  S.capital.forEach(x => ev.push({ date: dayOf(x.date), o: 0, v: num(x.amount) }));
+  S.watches.forEach(w => {
+    const name = watchName(w);
+    if (!w.lotId) ev.push({ date: dayOf(w.purchaseDate, w.createdAt), o: 2, v: -(num(w.purchasePrice) + num(w.purchaseShipping)), label: 'Compra de ' + name });
+    if (w.status === 'vendido') ev.push({ date: dayOf(w.saleDate, w.updatedAt), o: 1, v: num(w.salePrice) - num(w.saleCommission) - num(w.saleShipping) });
+    if (w.status === 'devuelto') ev.push({ date: dayOf(w.refundDate, w.updatedAt), o: 1, v: num(w.refundAmount) });
+  });
+  S.lots.forEach(l => ev.push({ date: dayOf(l.date, l.createdAt), o: 2, v: -lotCost(l), label: 'Compra del lote ' + (l.name || '') }));
+  S.entries.filter(e => e.kind === 'cost').forEach(e => {
+    const w = S.watches.find(x => x.id === e.watchId);
+    ev.push({ date: dayOf(e.date, e.updatedAt), o: 2, v: -num(e.amount), label: (e.concept || COST_TYPES[e.type]?.label || 'Gasto') + (w ? ' · ' + watchName(w) : '') });
+  });
+  S.expenses.forEach(x => ev.push({ date: dayOf(x.date, x.updatedAt), o: 2, v: -num(x.amount), label: 'Gasto general: ' + (x.concept || x.category || '') }));
+  // Mismo día: primero aportaciones, luego cobros, luego gastos
+  ev.sort((a, b) => a.date.localeCompare(b.date) || a.o - b.o);
+  let bal = 0;
+  const auto = [];
+  for (const e of ev) {
+    bal += e.v;
+    if (bal < -0.005) { auto.push({ date: e.date, amount: -bal, label: e.label || 'Retirada' }); bal = 0; }
+  }
+  return auto;
+}
 function totals() {
   const all = S.watches.map(w => ({ w, c: calc(w) }));
-  const capitalIn = S.capital.reduce((a, x) => a + num(x.amount), 0);
+  const capitalManual = S.capital.reduce((a, x) => a + num(x.amount), 0);
+  const auto = autoCapital();
+  const capitalAuto = auto.reduce((a, x) => a + x.amount, 0);
+  const capitalIn = capitalManual + capitalAuto;
   const general = S.expenses.reduce((a, x) => a + num(x.amount), 0);
   // Compras: los lotes cuentan una vez aunque no tengan relojes asignados
   const lotsTotal = S.lots.reduce((a, l) => a + lotCost(l), 0);
@@ -181,7 +214,7 @@ function totals() {
   const cash = capitalIn + income - purchases - extras - general;
   const net = realized - general;
   const hours = all.reduce((a, x) => a + x.c.hours, 0);
-  return { all, capitalIn, general, purchases, extras, income, grossSales, saleCosts, realized, net, stockCost: stockCost + emptyLots,
+  return { all, capitalIn, capitalManual, capitalAuto, auto, general, purchases, extras, income, grossSales, saleCosts, realized, net, stockCost: stockCost + emptyLots,
            stockTarget: stockTarget + emptyLots, cash, hours, closed, open,
            winners: closed.filter(x => x.c.profit > 0.005).length, losers: closed.filter(x => x.c.profit < -0.005).length };
 }
@@ -786,7 +819,7 @@ function renderFinance() {
     <div class="kpis">
       <div class="kpi hero"><div class="l">Beneficio neto (ventas − gastos generales)</div><div class="v num">${eurSigned(T.net)}</div>
         <div class="s">${T.closed.length} relojes cerrados · ${T.winners} con ganancia · ${T.losers} con pérdida</div></div>
-      <div class="kpi" data-add-cap style="cursor:pointer"><div class="l">Puesto de mi bolsillo ✏️</div><div class="v num">${eur(T.capitalIn)}</div><div class="s">${T.capitalIn ? 'Toca para añadir más' : 'Toca para apuntar tu capital'}</div></div>
+      <div class="kpi" data-add-cap style="cursor:pointer"><div class="l">Puesto de mi bolsillo ✏️</div><div class="v num">${eur(T.capitalIn)}</div><div class="s">${T.capitalAuto > 0.005 ? `${eur(T.capitalManual)} a mano · ${eur(T.capitalAuto)} automático` : T.capitalIn ? 'Toca para añadir más' : 'Toca para apuntar tu capital'}</div></div>
       <div class="kpi"><div class="l">Caja estimada</div><div class="v num ${T.cash < 0 ? 'neg' : ''}">${eur(T.cash)}</div><div class="s">${T.cash < 0 ? 'Falta apuntar aportaciones' : 'Dinero libre para reinvertir'}</div></div>
       <div class="kpi"><div class="l">En stock (materia prima)</div><div class="v num">${eur(T.stockCost)}</div><div class="s">${T.open.length} relojes, a coste</div></div>
       <div class="kpi"><div class="l">Stock a precio objetivo</div><div class="v num">${eur(T.stockTarget)}</div><div class="s ${cls(potential)}">${eurSigned(potential)} potencial</div></div>
@@ -795,7 +828,8 @@ function renderFinance() {
     </div>
 
     <div class="panel"><h2>Balance general</h2><div class="rows">
-      <div class="row"><span>Capital aportado</span><span class="num">${eur(T.capitalIn)}</span></div>
+      <div class="row"><span>Capital aportado a mano</span><span class="num">${eur(T.capitalManual)}</span></div>
+      ${S.settings.autoCapital ? `<div class="row"><span>Aportado automáticamente (cuando no había saldo)</span><span class="num">${eur(T.capitalAuto)}</span></div>` : ''}
       <div class="row"><span>Ventas (bruto)</span><span class="num">${eur(T.grossSales)}</span></div>
       <div class="row"><span>Comisiones y envíos de venta</span><span class="num">${neg0(T.saleCosts)}</span></div>
       ${T.income - (T.grossSales - T.saleCosts) > 0.005 ? `<div class="row"><span>Reembolsos por devoluciones</span><span class="num">${eur(T.income - (T.grossSales - T.saleCosts))}</span></div>` : ''}
@@ -817,10 +851,15 @@ function renderFinance() {
     <div class="panel"><h2>Mejores y peores</h2><div class="list" id="rank"></div></div>
 
     <div class="panel"><h2>Movimientos de capital</h2>
-      <div class="hint small muted" style="margin-bottom:6px">Apunta aquí el dinero que pones de tu bolsillo (o el que sacas, en negativo). Empieza con lo que tenías al empezar.</div>
-      <div class="list">${S.capital.slice().sort((a, b) => (b.date || '').localeCompare(a.date || '')).map(x => `
-        <div class="item"><div class="grow"><div class="t">${esc(x.concept || (num(x.amount) >= 0 ? 'Aportación' : 'Retirada'))}</div><div class="small muted">${fmtDate(x.date)}</div></div>
-        <div class="num ${cls(num(x.amount))}">${eurSigned(num(x.amount))}</div><button class="icon-btn" data-edit-cap="${x.id}">✏️</button></div>`).join('') || '<div class="muted small">Sin movimientos.</div>'}</div>
+      <div class="hint small muted" style="margin-bottom:6px">${S.settings.autoCapital
+        ? 'Si compras o pagas algo y no hay saldo en la caja, lo que falta se apunta solo como dinero de tu bolsillo (marcado con 🤖). Aquí solo tienes que apuntar a mano lo que metas o saques por tu cuenta.'
+        : 'Apunta aquí el dinero que pones de tu bolsillo (o el que sacas, en negativo).'}</div>
+      <div class="list">${[...S.capital.map(x => ({ ...x, manual: true })), ...T.auto.map(x => ({ ...x, manual: false }))]
+        .sort((a, b) => (b.date || '').localeCompare(a.date || '')).map(x => x.manual ? `
+        <div class="item"><div class="grow"><div class="t">${esc(x.concept || (num(x.amount) >= 0 ? 'Aportación' : 'Retirada'))}</div><div class="small muted">${fmtDate(x.date)} · a mano</div></div>
+        <div class="num ${cls(num(x.amount))}">${eurSigned(num(x.amount))}</div><button class="icon-btn" data-edit-cap="${x.id}">✏️</button></div>` : `
+        <div class="item"><div class="grow"><div class="t">🤖 ${esc(x.label)}</div><div class="small muted">${fmtDate(x.date)} · automático, no había saldo</div></div>
+        <div class="num pos">${eurSigned(x.amount)}</div></div>`).join('') || '<div class="muted small">Sin movimientos.</div>'}</div>
       <button class="btn dark block" style="margin-top:10px" data-add-cap>💶 Meter / sacar dinero</button>
     </div>
 
@@ -972,6 +1011,10 @@ function renderSettings() {
       <div class="btnrow"><button class="btn primary" data-act="export">Guardar copia</button><label class="btn" style="text-align:center">Restaurar copia<input type="file" id="imp" accept=".json,application/json" hidden></label></div>
       <p class="small muted" id="storageInfo"></p>
     </div>
+    <div class="panel"><h2>Dinero de tu bolsillo</h2>
+      <form class="form"><label class="check full"><input type="checkbox" id="autoCap" ${S.settings.autoCapital ? 'checked' : ''}> Aportar automáticamente lo que falte cuando no hay saldo</label></form>
+      <p class="small muted">Si un reloj, un arreglo o un gasto cuesta más de lo que hay en la caja, la diferencia cuenta como dinero puesto de tu bolsillo, sin tener que apuntarlo. Si lo desactivas, tienes que apuntar tú las aportaciones y la caja puede quedar en negativo.</p>
+    </div>
     <div class="panel"><h2>Valor de tu hora</h2>
       <form class="form" id="rateForm">${money('rate', 'Euros por hora', S.settings.hourlyRate)}<div style="display:flex;align-items:end"><button class="btn dark block">Guardar</button></div></form>
       <p class="small muted">Solo sirve para ver el «beneficio contando horas». No cambia el beneficio normal.</p>
@@ -989,12 +1032,14 @@ function renderSettings() {
       <p><b>Beneficio de un reloj vendido</b> = precio de venta − comisión − envío que pagaste − invertido.</p>
       <p><b>Para piezas</b>: se da por cerrado y lo invertido cuenta como pérdida. <b>Devuelto</b>: el resultado es lo que te reembolsaron − lo invertido.</p>
       <p><b>Beneficio neto</b> = suma de beneficios de los cerrados − gastos generales.</p>
+      <p><b>Dinero aportado</b> = lo que apuntas a mano + lo que se aporta solo cuando un gasto deja la caja por debajo de cero (solo la parte que falta).</p>
       <p><b>Caja estimada</b> = dinero aportado + lo cobrado − todo lo gastado. <b>Patrimonio</b> = caja + stock a coste.</p>
     </div></div>
     <div class="panel"><h2>Zona peligrosa</h2><button class="btn danger block" data-act="wipe">Borrar todos los datos de este móvil</button></div>
     <p class="small muted" style="text-align:center">FeWatches · funciona sin internet</p>`;
   $('#rateForm').onsubmit = async e => { e.preventDefault(); S.settings.hourlyRate = num(e.target.rate.value); await saveSettings(); toast('Guardado'); };
   $('#platForm').onsubmit = async e => { e.preventDefault(); S.settings.platforms = e.target.p.value.split('\n').map(s => s.trim()).filter(Boolean); await saveSettings(); toast('Guardado'); };
+  $('#autoCap').onchange = async e => { S.settings.autoCapital = e.target.checked; await saveSettings(); toast(e.target.checked ? 'Aportación automática activada' : 'Aportación automática desactivada'); };
   $('#condForm').onsubmit = async e => { e.preventDefault(); S.settings.conditions = e.target.p.value.split('\n').map(s => s.trim()).filter(Boolean); await saveSettings(); toast('Guardado'); };
   $('#imp').onchange = e => e.target.files[0] && importData(e.target.files[0]);
   if (navigator.storage?.estimate) navigator.storage.estimate().then(s => { $('#storageInfo').textContent = `Espacio usado: ${(s.usage / 1048576).toFixed(1)} MB`; });
