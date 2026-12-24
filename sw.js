@@ -1,5 +1,5 @@
 // Service worker: guarda la app en el móvil para que funcione sin internet.
-const CACHE = 'fewatches-v4';
+const CACHE = 'fewatches-v5';
 const FILES = ['./', './index.html', './styles.css', './app.js', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', e => {
