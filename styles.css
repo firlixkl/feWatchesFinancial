@@ -9,6 +9,7 @@
   --on-accent: #ffffff;
   --pos: #0f7b3e;
   --neg: #c0392b;
+  --warn: #9a5b00;
   --series-1: #257de0;
   --series-neg: #ec4647;
   --chip: #efeae0;
@@ -26,6 +27,7 @@
   --on-accent: #1d1503;
   --pos: #3cc47a;
   --neg: #ff6b5e;
+  --warn: #f0b03f;
   --series-1: #338ced;
   --series-neg: #eb6263;
   --chip: #2a2b30;
@@ -210,3 +212,15 @@ td.r, th.r { text-align: right; font-variant-numeric: tabular-nums; }
 .chips.wrap { flex-wrap: wrap; overflow: visible; padding-bottom: 0; }
 #market .del { border: 0; background: none; padding: 8px; }
 a.btn { color: inherit; text-decoration: none; }
+
+/* Tareas, relojes parados y anuncio */
+.warn { color: var(--warn); font-weight: 600; }
+#topActions button { font-size: 14px; }
+.task { display: flex; align-items: center; gap: 4px; border-bottom: 1px solid var(--line); }
+.task:last-child { border-bottom: 0; }
+.task .tick { border: 0; background: none; padding: 10px 8px 10px 0; font-size: 19px; color: var(--accent); }
+.task .what { flex: 1; min-width: 0; border: 0; background: none; text-align: left; padding: 10px 0; overflow-wrap: anywhere; }
+.task.done .what { color: var(--ink-2); text-decoration: line-through; }
+.result { background: var(--chip); border-radius: 12px; padding: 12px; text-align: center; }
+.result b { display: block; font-size: 28px; }
+#adText { min-height: 220px; }
