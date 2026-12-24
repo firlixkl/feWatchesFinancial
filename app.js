@@ -168,8 +168,12 @@ function num(v) {
   const n = parseFloat(t);
   return isFinite(n) ? n : 0;
 }
-const fmtEUR = new Intl.NumberFormat('es-ES', { style: 'currency', currency: 'EUR', minimumFractionDigits: 0, maximumFractionDigits: 2 });
+// Como se escribe en España: 1.200 € o 1.200,50 € (sin decimales si es redondo, nunca uno solo)
+const fmtEUR = new Intl.NumberFormat('es-ES', { style: 'currency', currency: 'EUR', useGrouping: 'always', trailingZeroDisplay: 'stripIfInteger' });
 const eur = v => fmtEUR.format(Math.round((v || 0) * 100) / 100);
+// En los estados contables, siempre con dos decimales y con el mismo signo menos
+const fmtEUR2 = new Intl.NumberFormat('es-ES', { style: 'currency', currency: 'EUR', useGrouping: 'always' });
+const eur2 = v => fmtEUR2.format((Math.round((v || 0) * 100) / 100) || 0).replace('-', '−');
 const neg0 = v => (v > 0.005 ? '−' : '') + eur(v);
 const eurSigned = v => (v > 0 ? '+' : '') + eur(v);
 const cls = v => v > 0.005 ? 'pos' : v < -0.005 ? 'neg' : '';
@@ -246,26 +250,41 @@ function calc(w) {
   return { buy, extra, total, hours, saleCosts, income, closed, profit, labor, profitLabor: profit - labor,
            roi: total > 0 ? profit / total : NaN, days, target, potential: target ? target - total : null, lot, costs, times };
 }
-// Recorre todos los movimientos de dinero por fecha. Cuando un gasto deja la caja en negativo,
-// lo que falta se cuenta como aportado de tu bolsillo (solo la diferencia, nunca el precio entero).
 function dayOf(d, ts) { return d || (ts ? isoDay(new Date(ts)) : '0000-00-00'); }
-function autoCapital() {
-  if (!S.settings.autoCapital) return [];
+// Todos los cobros (+) y pagos (−) de la actividad, uno a uno. Lo que metes o sacas de tu bolsillo va aparte.
+// «o» ordena los del mismo día: primero cobros, luego pagos.
+function movements() {
   const ev = [];
-  S.capital.forEach(x => ev.push({ date: dayOf(x.date), o: 0, v: num(x.amount) }));
+  const add = (kind, date, o, v, label) => { if (v) ev.push({ kind, date, o, v, label }); };
   S.watches.forEach(w => {
     const name = watchName(w);
-    if (!w.lotId) ev.push({ date: dayOf(w.purchaseDate, w.createdAt), o: 2, v: -(num(w.purchasePrice) + num(w.purchaseShipping)), label: 'Compra de ' + name });
-    if (w.status === 'vendido') ev.push({ date: dayOf(w.saleDate, w.updatedAt), o: 1, v: num(w.salePrice) - num(w.saleCommission) - num(w.saleShipping) });
-    if (w.status === 'devuelto') ev.push({ date: dayOf(w.refundDate, w.updatedAt), o: 1, v: num(w.refundAmount) });
+    if (!S.lots.some(l => l.id === w.lotId)) add('compra', dayOf(w.purchaseDate, w.createdAt), 2, -(num(w.purchasePrice) + num(w.purchaseShipping)), 'Compra de ' + name);
+    if (w.status === 'vendido') {
+      const d = closeDate(w);
+      add('venta', d, 1, num(w.salePrice), 'Venta de ' + name);
+      add('gastoVenta', d, 1, -(num(w.saleCommission) + num(w.saleShipping)), 'Comisión y envío de ' + name);
+    }
+    if (w.status === 'devuelto') add('reembolso', closeDate(w), 1, num(w.refundAmount), 'Reembolso de ' + name);
   });
-  S.lots.forEach(l => ev.push({ date: dayOf(l.date, l.createdAt), o: 2, v: -lotCost(l), label: 'Compra del lote ' + (l.name || '') }));
+  S.lots.forEach(l => add('compra', dayOf(l.date, l.createdAt), 2, -lotCost(l), 'Compra del lote ' + (l.name || '')));
   S.entries.filter(e => e.kind === 'cost').forEach(e => {
     const w = S.watches.find(x => x.id === e.watchId);
-    ev.push({ date: dayOf(e.date, e.updatedAt), o: 2, v: -num(e.amount), label: (e.concept || COST_TYPES[e.type]?.label || 'Gasto') + (w ? ' · ' + watchName(w) : '') });
+    if (w) add(e.type === 'relojero' ? 'taller' : 'arreglo', dayOf(e.date, e.updatedAt), 2, -num(e.amount), (e.concept || COST_TYPES[e.type]?.label || 'Gasto') + ' · ' + watchName(w));
   });
-  S.expenses.forEach(x => ev.push({ date: dayOf(x.date, x.updatedAt), o: 2, v: -num(x.amount), label: 'Gasto general: ' + (x.concept || x.category || '') }));
-  // Mismo día: primero aportaciones, luego cobros, luego gastos
+  S.expenses.forEach(x => add('general', dayOf(x.date, x.updatedAt), 2, -num(x.amount), 'Gasto general: ' + (x.concept || x.category || '')));
+  return ev;
+}
+// Día en que un reloj deja de estar en stock
+function closeDate(w) {
+  if (w.status === 'vendido') return dayOf(w.saleDate, w.updatedAt);
+  if (w.status === 'devuelto') return dayOf(w.refundDate, w.updatedAt);
+  return dayOf((w.history || []).filter(h => h.status === w.status).pop()?.date, w.updatedAt);
+}
+// Cuando un gasto deja la caja en negativo, lo que falta se cuenta como aportado de tu bolsillo
+// (solo la diferencia, nunca el precio entero).
+function autoCapital() {
+  if (!S.settings.autoCapital) return [];
+  const ev = [...S.capital.map(x => ({ date: dayOf(x.date), o: 0, v: num(x.amount) })), ...movements()];
   ev.sort((a, b) => a.date.localeCompare(b.date) || a.o - b.o);
   let bal = 0;
   const auto = [];
@@ -274,6 +293,45 @@ function autoCapital() {
     if (bal < -0.005) { auto.push({ date: e.date, amount: -bal, label: e.label || 'Retirada' }); bal = 0; }
   }
   return auto;
+}
+// Existencias a precio de coste al terminar un día (sin fecha: ahora mismo)
+function stockAt(end) {
+  const by = d => !end || d <= end;
+  let v = 0;
+  S.lots.forEach(l => { if (by(dayOf(l.date, l.createdAt))) v += lotCost(l) - watchesInLot(l.id).reduce((a, w) => a + lotShare(l, w), 0); });
+  S.watches.forEach(w => {
+    if (!STATUSES[w.status]?.open && by(closeDate(w))) return;
+    const c = calc(w);
+    if (by(c.lot ? dayOf(c.lot.date, c.lot.createdAt) : dayOf(w.purchaseDate, w.createdAt))) v += c.buy;
+    c.costs.forEach(e => { if (by(dayOf(e.date, e.updatedAt))) v += num(e.amount); });
+  });
+  return v;
+}
+// Cuentas de un ejercicio (año natural) o, sin año, de toda la actividad.
+// Sigue el orden de la cuenta de pérdidas y ganancias y del balance del Plan General de Contabilidad de pymes.
+function accounts(year) {
+  const end = year && `${year}-12-31`, before = year && `${year - 1}-12-31`;
+  const mv = movements();
+  const k = {};
+  mv.forEach(m => { if (!year || m.date.slice(0, 4) === String(year)) k[m.kind] = (k[m.kind] || 0) + m.v; });
+  const get = x => k[x] || 0;
+  const stock = stockAt(end), stockStart = year ? stockAt(before) : 0;
+  const purchases = get('compra') + get('arreglo') + get('reembolso');
+  const supplies = purchases + (stock - stockStart) + get('taller');
+  const otherCosts = get('gastoVenta') + get('general');
+  const collected = get('venta') + get('reembolso');
+  const paid = get('compra') + get('arreglo') + get('taller') + otherCosts;
+  // Balance de situación al cierre
+  const upTo = (list, date, val) => list.reduce((a, x) => a + (!end || date(x) <= end ? val(x) : 0), 0);
+  const capital = upTo(S.capital, x => dayOf(x.date), x => num(x.amount)) + upTo(autoCapital(), x => x.date, x => x.amount);
+  const cash = capital + upTo(mv, m => m.date, m => m.v);
+  const result = get('venta') + supplies + otherCosts;
+  const equity = cash + stock;
+  return { get, stock, stockStart, purchases, supplies, otherCosts, collected, paid, balance: collected + paid, result, capital, cash, equity, previous: equity - capital - result };
+}
+// Años con movimientos, del más reciente al más antiguo
+function activeYears() {
+  return [...new Set([...movements(), ...S.capital.map(x => ({ date: dayOf(x.date) }))].map(m => +m.date.slice(0, 4)).filter(Boolean))].sort((a, b) => b - a);
 }
 function totals() {
   const all = S.watches.map(w => ({ w, c: calc(w) }));
@@ -300,14 +358,15 @@ function totals() {
   const cash = capitalIn + income - purchases - extras - general;
   const net = realized - general;
   const hours = all.reduce((a, x) => a + x.c.hours, 0);
-  return { all, capitalIn, capitalManual, capitalAuto, auto, general, purchases, extras, income, grossSales, saleCosts, realized, net, stockCost: stockCost + emptyLots,
+  const collected = income + saleCosts, spent = purchases + extras + general + saleCosts;
+  return { all, collected, spent, balance: collected - spent, capitalIn, capitalManual, capitalAuto, auto, general, purchases, extras, income, grossSales, saleCosts, realized, net, stockCost: stockCost + emptyLots,
            stockTarget: stockTarget + emptyLots, cash, hours, closed, open,
            winners: closed.filter(x => x.c.profit > 0.005).length, losers: closed.filter(x => x.c.profit < -0.005).length };
 }
 
 // ───────────────────────── Navegación ─────────────────────────
 let tab = 'watches';
-const ui = { filter: 'activos', q: '', finTab: 'venta', sort: 'reciente', open: new Set() };
+const ui = { filter: 'activos', q: '', finTab: 'venta', finYear: null, sort: 'reciente', open: new Set(['resultados']) };
 function setTab(t) {
   tab = t;
   $$('.tabs button').forEach(b => b.classList.toggle('active', b.dataset.tab === t));
@@ -962,9 +1021,56 @@ function lotForm(lot) {
 }
 
 // ───────────────────────── Finanzas ─────────────────────────
+const accRow = (label, v, cl = '') => `<div class="row ${cl}"><span>${label}</span><span class="num">${eur2(v)}</span></div>`;
+function resultsHTML(A) {
+  return `<div class="rows acc">
+    ${accRow('Ventas (cifra de negocios)', A.get('venta'), 'head')}
+    ${accRow('Coste de lo vendido (aprovisionamientos)', A.supplies, 'head')}
+    ${accRow('Compras de relojes', A.get('compra'), 'sub')}
+    ${A.get('reembolso') ? accRow('Devoluciones de compras', A.get('reembolso'), 'sub') : ''}
+    ${accRow('Arreglos y piezas', A.get('arreglo'), 'sub')}
+    ${accRow('Trabajos de otros relojeros', A.get('taller'), 'sub')}
+    ${accRow('Variación de existencias', A.stock - A.stockStart, 'sub')}
+    ${accRow('Otros gastos de explotación', A.otherCosts, 'head')}
+    ${accRow('Comisiones y envíos de venta', A.get('gastoVenta'), 'sub')}
+    ${accRow('Gastos generales', A.get('general'), 'sub')}
+    ${accRow('Resultado antes de impuestos', A.result, 'total')}
+  </div>
+  <p class="small muted">Lo que has comprado y sigue en stock no resta aquí: la variación de existencias lo compensa hasta que lo vendes.</p>`;
+}
+function cashHTML(A) {
+  return `<div class="rows acc">
+    ${accRow('Cobros', A.collected, 'head')}
+    ${accRow('Ventas', A.get('venta'), 'sub')}
+    ${A.get('reembolso') ? accRow('Reembolsos por devoluciones', A.get('reembolso'), 'sub') : ''}
+    ${accRow('Pagos', A.paid, 'head')}
+    ${accRow('Compras de relojes', A.get('compra'), 'sub')}
+    ${accRow('Arreglos, piezas y relojeros', A.get('arreglo') + A.get('taller'), 'sub')}
+    ${accRow('Comisiones y envíos de venta', A.get('gastoVenta'), 'sub')}
+    ${accRow('Gastos generales', A.get('general'), 'sub')}
+    ${accRow('Balance (cobros − pagos)', A.balance, 'total')}
+  </div>`;
+}
+function sheetHTML(A, year) {
+  const now = !year || year >= new Date().getFullYear();
+  return `<p class="small muted" style="margin-top:0">${now ? 'A día de hoy' : `A 31 de diciembre de ${year}`}</p>
+  <div class="rows acc">
+    ${accRow('Activo', A.equity, 'head')}
+    ${accRow('Existencias (stock a coste)', A.stock, 'sub')}
+    ${accRow('Tesorería (caja estimada)', A.cash, 'sub')}
+    ${accRow('Patrimonio neto', A.equity, 'head')}
+    ${accRow('Puesto de tu bolsillo, menos lo sacado', A.capital, 'sub')}
+    ${year ? accRow('Resultados de años anteriores', A.previous, 'sub') : ''}
+    ${accRow(year ? 'Resultado del ejercicio' : 'Resultado acumulado', A.result, 'sub')}
+  </div>
+  ${A.cash < -0.005 ? '<p class="small muted">La caja sale en negativo porque falta apuntar dinero que has puesto tú.</p>' : ''}`;
+}
 function renderFinance() {
   const T = totals();
   const potential = T.stockTarget - T.stockCost;
+  const years = activeYears();
+  if (!years.includes(ui.finYear)) ui.finYear = null;
+  const A = accounts(ui.finYear);
   const closedHours = T.closed.reduce((a, x) => a + x.c.hours, 0);
   const perHour = closedHours > 0.01 ? T.realized / closedHours : null;
   const fold = (id, title, body) => `<details class="panel fold" data-fold="${id}" ${ui.open.has(id) ? 'open' : ''}><summary>${title}</summary>${body}</details>`;
@@ -974,31 +1080,27 @@ function renderFinance() {
       <button class="btn" data-add-exp>${ic('tools')} Gasto general</button>
     </div>
     <div class="kpis">
-      <div class="kpi hero"><div class="l">Beneficio neto</div><div class="v num">${eurSigned(T.net)}</div>
-        <div class="s">Relojes cerrados menos gastos generales</div><div class="s">${T.closed.length} cerrados · ${T.winners} con ganancia · ${T.losers} con pérdida</div></div>
+      <div class="kpi hero"><div class="l">Balance total</div><div class="v num">${eurSigned(T.balance)}</div>
+        <div class="s">Cobrado ${eur(T.collected)} · Gastado ${eur(T.spent)}</div><div class="s">El dinero que pones de tu bolsillo no cuenta como ganancia.</div></div>
+      <div class="kpi"><div class="l">Resultado (beneficio)</div><div class="v num ${cls(T.net)}">${eurSigned(T.net)}</div><div class="s">${T.closed.length} cerrados · ${T.winners} con ganancia · ${T.losers} con pérdida</div></div>
+      <div class="kpi"><div class="l">En stock, a coste</div><div class="v num">${eur(T.stockCost)}</div><div class="s">${T.open.length} ${T.open.length === 1 ? 'reloj' : 'relojes'} · a precio objetivo ${eur(T.stockTarget)} (<span class="${cls(potential)}">${eurSigned(potential)}</span>)</div></div>
       <div class="kpi" data-add-cap style="cursor:pointer"><div class="l">Puesto de mi bolsillo ${ic('edit')}</div><div class="v num">${eur(T.capitalIn)}</div><div class="s">${T.capitalAuto > 0.005 ? `${eur(T.capitalManual)} a mano · ${eur(T.capitalAuto)} automático` : T.capitalIn ? 'Toca para añadir más' : 'Toca para apuntar tu capital'}</div></div>
-      <div class="kpi"><div class="l">Caja estimada</div><div class="v num ${T.cash < 0 ? 'neg' : ''}">${eur(T.cash)}</div><div class="s">${T.cash < 0 ? 'Falta apuntar aportaciones' : 'Dinero libre para reinvertir'}</div></div>
-      <div class="kpi wide"><div class="l">En stock (materia prima)</div><div class="v num">${eur(T.stockCost)}</div><div class="s">${T.open.length} relojes, a coste · a precio objetivo ${eur(T.stockTarget)} (<span class="${cls(potential)}">${eurSigned(potential)}</span>)</div></div>
+      <div class="kpi"><div class="l">Caja estimada</div><div class="v num ${T.cash < -0.005 ? 'neg' : ''}">${eur(T.cash)}</div><div class="s">${T.cash < -0.005 ? 'Falta apuntar aportaciones' : 'Dinero libre para reinvertir'}</div></div>
+      <div class="kpi wide"><div class="s" style="margin:0">Balance total = resultado (${eurSigned(T.net)}) − lo que tienes en stock (${eur(T.stockCost)})</div></div>
     </div>
 
-    ${fold('balance', 'Balance general', `<div class="rows">
-      <div class="row"><span>Capital aportado a mano</span><span class="num">${eur(T.capitalManual)}</span></div>
-      ${S.settings.autoCapital ? `<div class="row"><span>Aportado automáticamente (cuando no había saldo)</span><span class="num">${eur(T.capitalAuto)}</span></div>` : ''}
-      <div class="row"><span>Ventas (bruto)</span><span class="num">${eur(T.grossSales)}</span></div>
-      <div class="row"><span>Comisiones y envíos de venta</span><span class="num">${neg0(T.saleCosts)}</span></div>
-      ${T.income - (T.grossSales - T.saleCosts) > 0.005 ? `<div class="row"><span>Reembolsos por devoluciones</span><span class="num">${eur(T.income - (T.grossSales - T.saleCosts))}</span></div>` : ''}
-      <div class="row"><span>Compras de relojes</span><span class="num">${neg0(T.purchases)}</span></div>
-      <div class="row"><span>Arreglos, piezas y otros gastos</span><span class="num">${neg0(T.extras)}</span></div>
-      <div class="row"><span>Gastos generales</span><span class="num">${neg0(T.general)}</span></div>
-      <div class="row total"><span>Caja estimada</span><span class="num">${eur(T.cash)}</span></div>
-      <div class="row"><span>+ Stock a coste</span><span class="num">${eur(T.stockCost)}</span></div>
-      <div class="row total"><span>Patrimonio</span><span class="num">${eur(T.cash + T.stockCost)}</span></div>
-      <div class="row"><span>Ganado sobre lo aportado</span><span class="num ${cls(T.cash + T.stockCost - T.capitalIn)}">${eurSigned(T.cash + T.stockCost - T.capitalIn)}</span></div>
+    <h2 class="sect">Cuentas</h2>
+    <div class="chips" role="group" aria-label="Ejercicio">${[null, ...years].map(y => `<button class="chip ${ui.finYear === y ? 'on' : ''}" aria-pressed="${ui.finYear === y}" data-year="${y ?? ''}">${y ?? 'Todo'}</button>`).join('')}</div>
+    ${fold('resultados', 'Cuenta de resultados', resultsHTML(A))}
+    ${fold('cobros', 'Cobros y pagos', cashHTML(A))}
+    ${fold('situacion', 'Balance de situación', sheetHTML(A, ui.finYear))}
+
+    <h2 class="sect">Análisis</h2>
+    <div class="panel"><h2>Tu tiempo</h2><div class="rows">
       <div class="row"><span>Horas trabajadas</span><span class="num">${fmtHours(T.hours)}</span></div>
       ${perHour != null ? `<div class="row"><span>Ganado por hora (relojes cerrados)</span><span class="num">${eur(perHour)}/h</span></div>` : ''}
-    </div>`)}
-
-    <div class="panel"><h2>Evolución del beneficio acumulado</h2><div id="cumChart"></div></div>
+    </div></div>
+    <div class="panel"><h2>Evolución del resultado acumulado</h2><div id="cumChart"></div></div>
 
     <div class="panel"><h2>Por plataforma</h2>
       <div class="seg">${[['venta', 'Dónde vendo'], ['compra', 'Dónde compro']].map(([k, l]) => `<button class="${ui.finTab === k ? 'on' : ''}" data-fin="${k}">${l}</button>`).join('')}</div>
@@ -1037,6 +1139,7 @@ function renderFinance() {
       <div class="grow"><div class="t">${esc(watchName(x.w))}</div><div class="small muted">Invertido ${eur(x.c.total)} · ${pct(x.c.roi)}</div></div>
       <div class="num ${cls(x.c.profit)}">${eurSigned(x.c.profit)}</div></div>` : '<div class="item muted small">…</div>').join('') || '<div class="muted small">Cuando vendas relojes aparecerán aquí.</div>';
   fillPhotos($('#view'));
+  $$('[data-year]').forEach(b => b.onclick = () => { ui.finYear = b.dataset.year ? +b.dataset.year : null; renderFinance(); });
   $$('[data-fin]').forEach(b => b.onclick = () => { ui.finTab = b.dataset.fin; renderFinance(); });
   $$('[data-add-cap]').forEach(b => b.onclick = () => capitalForm());
   $$('[data-edit-cap]').forEach(b => b.onclick = () => capitalForm(S.capital.find(x => x.id === b.dataset.editCap)));
@@ -1044,10 +1147,10 @@ function renderFinance() {
   $$('[data-edit-exp]').forEach(b => b.onclick = () => expenseForm(S.expenses.find(x => x.id === b.dataset.editExp)));
 }
 
-// Gráfico de línea: beneficio neto acumulado (ventas cerradas − gastos generales) en el tiempo
+// Gráfico de línea: resultado acumulado (ventas cerradas − gastos generales) en el tiempo
 function drawCumulative(el, T) {
   const ev = [];
-  T.closed.forEach(x => ev.push({ date: (x.w.status === 'vendido' ? x.w.saleDate : x.w.refundDate) || x.w.purchaseDate || today(), v: x.c.profit, label: watchName(x.w) }));
+  T.closed.forEach(x => ev.push({ date: closeDate(x.w), v: x.c.profit, label: watchName(x.w) }));
   S.expenses.forEach(x => ev.push({ date: x.date || today(), v: -num(x.amount), label: x.concept || 'Gasto general' }));
   if (ev.length < 2) { el.innerHTML = '<div class="muted small">Necesito al menos dos ventas o gastos para dibujar la evolución.</div>'; return; }
   ev.sort((a, b) => a.date.localeCompare(b.date));
@@ -1066,7 +1169,7 @@ function drawCumulative(el, T) {
   pts.forEach(p => { d += ` H${X(p.t)} V${Y(p.y)}`; });
   const last = pts[pts.length - 1];
   const area = d + ` H${X(t1)} V${Y(0)} Z`;
-  el.innerHTML = `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Beneficio acumulado">
+  el.innerHTML = `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Resultado acumulado">
     ${ticks.map(v => `<line class="${Math.abs(v) < 1e-9 ? 'zero' : 'grid-line'}" x1="${P.l}" x2="${W - P.r}" y1="${Y(v)}" y2="${Y(v)}"/><text x="${P.l - 6}" y="${Y(v) + 4}" text-anchor="end">${eur(v)}</text>`).join('')}
     <text x="${P.l}" y="${H - 6}">${fmtDate(pts[0].date)}</text><text x="${W - P.r}" y="${H - 6}" text-anchor="end">${fmtDate(last.date)}</text>
     <path class="area" d="${area}"/><path class="line" d="${d} H${X(t1)}"/>
@@ -1187,9 +1290,11 @@ function renderSettings() {
       <p><b>Invertido en un reloj</b> = compra + envío de compra (o su parte del lote) + todos sus gastos. La parte del lote queda fijada al cerrar el reloj.</p>
       <p><b>Beneficio de un reloj vendido</b> = precio de venta − comisión − envío que pagaste − invertido.</p>
       <p><b>Para piezas</b>: se da por cerrado y lo invertido cuenta como pérdida. <b>Devuelto</b>: el resultado es lo que te reembolsaron − lo invertido. Si te lo devuelve un comprador, se anula la venta y vuelve al stock.</p>
-      <p><b>Beneficio neto</b> = suma de beneficios de los cerrados − gastos generales.</p>
+      <p><b>Balance total</b> = todo lo cobrado − todo lo gastado, incluido lo que sigue en stock. Lo que pones de tu bolsillo no suma.</p>
+      <p><b>Resultado</b> = suma de beneficios de los cerrados − gastos generales. Es el de la cuenta de resultados: un reloj solo cuenta cuando sale del stock.</p>
+      <p><b>Cuentas</b>: siguen el esquema del Plan General de Contabilidad de pymes, por años naturales y a precio de coste. Son orientativas: no incluyen IVA, IRPF ni amortizaciones, y no sustituyen a los libros oficiales.</p>
       <p><b>Dinero aportado</b> = lo que apuntas a mano + lo que se aporta solo cuando un gasto deja la caja por debajo de cero (solo la parte que falta).</p>
-      <p><b>Caja estimada</b> = dinero aportado + lo cobrado − todo lo gastado. <b>Patrimonio</b> = caja + stock a coste.</p>
+      <p><b>Caja estimada</b> = dinero aportado + lo cobrado − todo lo gastado. <b>Patrimonio neto</b> = caja + stock a coste.</p>
     </div></div>
     <div class="panel"><h2>Zona peligrosa</h2><button class="btn danger block" data-act="wipe">Borrar todos los datos de este móvil</button></div>
     <p class="small muted" style="text-align:center">FeWatches · funciona sin internet</p>`;
