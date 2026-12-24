@@ -120,6 +120,8 @@ async function migrate() {
     const known = CONDITIONS.find(c => c.toLowerCase() === String(w.condition || '').trim().toLowerCase());
     if (known && known !== w.condition) { w.condition = known; changed = true; }
     if (needsShare(w)) { w.lotShare = lotShare(S.lots.find(l => l.id === w.lotId), w); changed = true; }
+    // El valor real que ya estaba puesto es el primer punto de la evolución, con la fecha en que se guardó
+    if (!w.prices && STATUSES[w.status]?.owned && num(w.realValue)) { putPrice(w, dayOf('', w.updatedAt || w.createdAt), num(w.realValue)); changed = true; }
     if (changed) await dbPut('watches', w);
   }
 }
@@ -148,6 +150,7 @@ async function remove(store, id) {
 // Guarda un reloj y fija su parte del lote al cerrarlo (vendido, en propiedad, devuelto o para piezas),
 // para que tocar el lote después no cambie el beneficio de lo ya vendido.
 async function saveWatch(w) {
+  logValue(w);
   if (!w.lotId || STATUSES[w.status]?.open) w.lotShare = null;
   await save('watches', w);
   if (needsShare(w)) { w.lotShare = lotShare(S.lots.find(l => l.id === w.lotId), w); await save('watches', w); }
@@ -518,7 +521,7 @@ async function openWatch(id) {
         <button data-act="sell"><span>${ic('money')}</span>${w.status === 'vendido' ? 'Venta' : 'Vender'}</button>
       </div>
       ${w.status === 'vendido' && !num(w.salePrice) ? `<div class="banner">${ic('warn')}<span>Falta el precio de venta, así que ahora cuenta como pérdida.</span><button data-act="sell">Ponerlo</button></div>` : ''}
-      ${c.owned && !c.value ? `<div class="banner">${ic('heart')}<span>Ponle su valor real para compararlo con lo que te has gastado.</span><button data-act="status">Ponerlo</button></div>` : ''}
+      ${c.owned && !c.value ? `<div class="banner">${ic('heart')}<span>Apunta su precio de mercado para compararlo con lo que te has gastado.</span><button data-act="price">Ponerlo</button></div>` : ''}
       <div class="panel">
         <h2>Números</h2>
         <div class="rows">
@@ -548,6 +551,7 @@ async function openWatch(id) {
           ${c.days != null ? `<div class="row"><span>Días hasta vender</span><span class="num">${c.days}</span></div>` : ''}
         </div>
       </div>
+      ${c.owned ? marketHTML(w) : ''}
       <div class="panel">
         <h2>Ficha</h2>
         <div class="specs">
@@ -574,6 +578,7 @@ async function openWatch(id) {
     </div>`;
   for (const img of $$('[data-img]', d)) { const u = await getPhotoURL(img.dataset.img); if (u) img.src = u; }
   renderTimerBar();
+  drawPrices($('#priceChart', d), w);
   d.onclick = async e => {
     const b = e.target.closest('[data-act],[data-edit-entry]');
     if (!b) return;
@@ -588,6 +593,12 @@ async function openWatch(id) {
     if (act === 'timer') timerSheet(w);
     if (act === 'status') statusForm(w);
     if (act === 'sell') sellForm(w);
+    if (act === 'price') priceForm(w, (w.prices || []).find(p => p.id === b.dataset.price));
+    if (act === 'c24part') {
+      const off = w.c24Off || [], k = b.dataset.part, top = d.scrollTop;
+      w.c24Off = off.includes(k) ? off.filter(x => x !== k) : [...off, k];
+      await saveWatch(w); await openWatch(w.id); d.scrollTop = top;
+    }
     if (act === 'delete') {
       if (!confirm(`¿Borrar «${watchName(w)}» con todo su historial y fotos? No se puede deshacer.`)) return;
       for (const e of S.entries.filter(x => x.watchId === w.id)) await remove('entries', e.id);
@@ -605,6 +616,227 @@ function closeWatch() {
   render();
 }
 function refresh() { openWatchId ? openWatch(openWatchId) : render(); }
+
+// ───────────────────────── Precio de mercado (Chrono24) ─────────────────────────
+// Chrono24 no tiene API de consulta: la app solo abre su buscador con los datos del reloj,
+// y tú apuntas lo que ves o compartes el anuncio con FeWatches. Los precios van dentro del propio reloj (w.prices), así que entran en la copia.
+const C24_URL = 'https://www.chrono24.es/search/index.htm';
+const C24_CONDITION = { 'Nuevo': 101, 'Como nuevo': 1301, 'Muy bueno': 1302, 'Bueno': 1306, 'Aceptable': 1303, 'No funciona': 1305 };
+const C24_MOVEMENT = { 'Automático': 1, 'Manual': 2, 'Cuarzo': 3 };
+// Partes de la búsqueda que salen de la ficha. Cada una se puede quitar (w.c24Off) si salen pocos anuncios.
+function c24Parts(w) {
+  const parts = [];
+  const add = (key, label, params) => parts.push({ key, label, params, on: !(w.c24Off || []).includes(key) });
+  const ref = String(w.reference || '').trim();
+  if (ref) add('ref', 'Ref. ' + ref, []);
+  if (w.box || w.papers) add('extras', w.box && w.papers ? 'Con caja y papeles' : w.box ? 'Con caja' : 'Con papeles', [['specials', w.box && w.papers ? 102 : w.box ? 103 : 104]]);
+  if (C24_CONDITION[w.condition]) add('condition', w.condition === 'No funciona' ? 'Incompleto o no funciona' : w.condition, [['condition', C24_CONDITION[w.condition]]]);
+  const year = +(String(w.year || '').match(/\b(?:18|19|20)\d\d\b/) || [])[0];
+  if (year) {
+    // El año suele ser aproximado: se buscan también los dos de antes y los dos de después
+    const from = year - 2, to = Math.max(year, Math.min(year + 2, new Date().getFullYear()));
+    add('year', `Año ${from}–${to}`, Array.from({ length: to - from + 1 }, (_, i) => ['year', from + i]));
+  }
+  if (C24_MOVEMENT[w.movement]) add('movement', w.movement, [['movementTypes', C24_MOVEMENT[w.movement]]]);
+  return parts;
+}
+// Con referencia se busca marca + referencia, que es lo más exacto; sin ella, marca + modelo
+function c24Url(w) {
+  const parts = c24Parts(w).filter(p => p.on);
+  const query = [w.brand, parts.some(p => p.key === 'ref') ? w.reference : w.model].map(s => String(s || '').trim()).filter(Boolean).join(' ');
+  if (!query) return null;
+  return C24_URL + '?' + new URLSearchParams([['dosearch', 'true'], ['query', query], ...parts.flatMap(p => p.params)]);
+}
+const c24Link = (w, url, cl = '') => `<a class="btn ${cl}" href="${esc(url)}" data-c24="${w.id}" target="_blank" rel="noopener noreferrer">Buscar en Chrono24</a>`;
+const adsMean = ads => ads.length ? Math.round(ads.reduce((a, x) => a + x, 0) / ads.length * 100) / 100 : 0;
+const pricesOf = w => (w.prices || []).slice().sort((a, b) => a.date.localeCompare(b.date));
+// Apunta un precio; si ya había uno de ese día, lo sustituye
+function putPrice(w, date, v, ads) {
+  w.prices = (w.prices || []).filter(p => p.date !== date);
+  w.prices.push({ id: uid(), date, v, ...(ads ? { ads } : {}) });
+}
+// El valor real es siempre el último precio apuntado
+function syncValue(w) { w.realValue = pricesOf(w).pop()?.v ?? ''; }
+// Si cambias el valor real desde la ficha o el estado, también queda en la evolución
+function logValue(w) {
+  if (!STATUSES[w.status]?.owned || !num(w.realValue)) return;
+  if (pricesOf(w).pop()?.v !== num(w.realValue)) putPrice(w, today(), num(w.realValue));
+}
+
+function marketHTML(w) {
+  const ps = pricesOf(w), last = ps[ps.length - 1], first = ps[0], url = c24Url(w), parts = c24Parts(w);
+  const diff = last ? last.v - first.v : 0;
+  return `<div class="panel" id="market">
+    <h2>Precio de mercado</h2>
+    ${last ? `<div class="mkt num">${eur(last.v)}</div>
+      <div class="small muted">Apuntado el ${fmtDate(last.date)}${ps.length > 1 ? ` · <b class="${cls(diff)}">${eurSigned(diff)}${first.v ? ` (${pct(diff / first.v).replace('-', '−')})` : ''}</b> desde el ${fmtDate(first.date)}` : ''}</div>`
+      : '<div class="small muted">Todavía no has apuntado ningún precio.</div>'}
+    <div id="priceChart"></div>
+    ${parts.length && url ? `<div class="small muted" style="margin:12px 0 6px">Se busca con estos datos de la ficha. Si salen pocos anuncios, toca alguno para quitarlo.</div>
+      <div class="chips wrap">${parts.map(p => `<button class="chip ${p.on ? 'on' : ''}" aria-pressed="${p.on}" data-act="c24part" data-part="${p.key}">${esc(p.label)}</button>`).join('')}</div>` : ''}
+    <div class="btnrow" style="margin-top:12px">
+      ${url ? c24Link(w, url) : ''}
+      <button class="btn primary" data-act="price">Apuntar precio</button>
+    </div>
+    ${url ? '<div class="small muted" style="margin-top:8px">Cuando veas un anuncio parecido, dale a Compartir y elige FeWatches: el precio llega solo a este reloj.</div>' : ''}
+    ${url ? '' : '<div class="small muted" style="margin-top:8px">Pon la marca y el modelo en la ficha para poder buscarlo en Chrono24.</div>'}
+    ${ps.length ? `<details class="tbl"><summary>Ver precios apuntados (${ps.length})</summary><table><tr><th>Fecha</th><th class="r">Precio</th><th class="r">Cambio</th><th></th></tr>
+      ${ps.map((p, i) => { const ch = i ? p.v - ps[i - 1].v : null; return `<tr><td>${fmtDate(p.date)}</td><td class="r">${eur(p.v)}</td><td class="r ${cls(ch ?? 0)}">${ch == null ? '—' : eurSigned(ch)}</td><td class="r"><button class="del" data-act="price" data-price="${esc(p.id)}" aria-label="Editar el precio del ${fmtDate(p.date)}">${ic('edit')}</button></td></tr>`; }).reverse().join('')}</table></details>` : ''}
+  </div>`;
+}
+function drawPrices(el, w) {
+  const pts = pricesOf(w).map(p => ({ ...p, t: new Date(p.date + 'T12:00:00').getTime() }));
+  if (!el || pts.length < 2) return;
+  const W = 360, H = 170, P = { l: 58, r: 14, t: 12, b: 26 };
+  const vs = pts.map(p => p.v), lo = Math.min(...vs), hi = Math.max(...vs);
+  const step = niceStep((hi - lo || hi * 0.1 || 1) / 3);
+  const ymin = Math.max(0, Math.floor(lo / step - 0.25) * step), ymax = Math.ceil(hi / step + 0.25) * step;
+  const t0 = pts[0].t, t1 = pts[pts.length - 1].t;
+  const X = t => P.l + (t - t0) / (t1 - t0) * (W - P.l - P.r);
+  const Y = v => P.t + (ymax - v) / (ymax - ymin) * (H - P.t - P.b);
+  const ticks = []; for (let v = ymin; v <= ymax + step / 1e6; v += step) ticks.push(v);
+  // La zona táctil de cada punto llega hasta la mitad del hueco con los vecinos
+  const edge = i => i <= 0 ? P.l - 8 : i >= pts.length ? W : (X(pts[i - 1].t) + X(pts[i].t)) / 2;
+  el.innerHTML = `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Evolución del precio de mercado">
+    ${ticks.map(v => `<line class="grid-line" x1="${P.l}" x2="${W - P.r}" y1="${Y(v)}" y2="${Y(v)}"/><text x="${P.l - 8}" y="${Y(v) + 4}" text-anchor="end">${eur(v)}</text>`).join('')}
+    <text x="${P.l}" y="${H - 6}">${fmtDate(pts[0].date)}</text><text x="${W - P.r}" y="${H - 6}" text-anchor="end">${fmtDate(pts[pts.length - 1].date)}</text>
+    <path class="line" d="M${pts.map(p => `${X(p.t)},${Y(p.v)}`).join(' L')}"/>
+    ${pts.map((p, i) => `<circle class="dot" cx="${X(p.t)}" cy="${Y(p.v)}" r="4"/><rect class="hit" data-i="${i}" x="${edge(i)}" y="0" width="${edge(i + 1) - edge(i)}" height="${H - P.b}"/>`).join('')}
+  </svg>`;
+  attachTips(el, $$('.hit', el), i => `${fmtDate(pts[i].date)}: ${eur(pts[i].v)}`);
+}
+// Lo que estás apuntando se guarda aparte, porque al ir a Chrono24 Android puede cerrar la app
+const PRICE_DRAFT_KEY = 'fewatches-price-draft';
+const getPriceDraft = () => { try { return JSON.parse(localStorage.getItem(PRICE_DRAFT_KEY)); } catch { return null; } };
+const clearPriceDraft = () => localStorage.removeItem(PRICE_DRAFT_KEY);
+function priceForm(w, entry) {
+  const draft = entry ? null : getPriceDraft();
+  const d0 = draft?.watchId === w.id ? draft : null;
+  const ads = d0?.ads || entry?.ads || (entry ? [entry.v] : []);
+  const url = c24Url(w);
+  // Tres huecos, o uno más de los que ya haya si has compartido más anuncios ese día
+  const slots = Array.from({ length: Math.max(3, ads.length + 1) }, (_, i) => i + 1);
+  const mean = form => {
+    const v = slots.map(i => num(form['p' + i].value)).filter(x => x > 0);
+    return { ads: v, v: adsMean(v) };
+  };
+  sheet(`
+    <h2>${entry ? 'Editar precio' : 'Apuntar precio'} · ${esc(watchName(w))}</h2>
+    <form class="form" autocomplete="off">
+      <div class="hint">Pon el precio de uno o varios anuncios parecidos al tuyo. Se guarda la media.</div>
+      ${slots.map(i => money('p' + i, `Anuncio ${i} (€)`, ads[i - 1])).join('')}
+      ${input('date', 'Fecha', d0?.date || entry?.date || today(), `type="date" required max="${today()}"`)}
+      <div class="full" aria-live="polite">Precio medio: <b class="num" id="meanOut"></b></div>
+      ${url ? c24Link(w, url, 'full') : ''}
+      <div class="full">${buttons()}</div>
+      ${entry ? delBtn : ''}
+    </form>`,
+    async (d, form) => {
+      const m = mean(form);
+      if (!m.v) { toast('Pon al menos un precio'); return false; }
+      if ((w.prices || []).some(p => p.date === d.date && p.id !== entry?.id)
+        && !confirm(`Ya hay un precio del ${fmtDate(d.date)}. ¿Lo sustituyo?`)) return false;
+      if (entry) w.prices = w.prices.filter(p => p.id !== entry.id);
+      putPrice(w, d.date, m.v, m.ads);
+      syncValue(w);
+      await saveWatch(w);
+      if (!entry) clearPriceDraft();
+      toast('Precio guardado'); refresh();
+    },
+    (panel, close) => {
+      const form = $('form', panel);
+      const show = () => { const m = mean(form); $('#meanOut', panel).textContent = m.v ? eur(m.v) : '—'; };
+      form.addEventListener('input', () => {
+        show();
+        if (!entry) localStorage.setItem(PRICE_DRAFT_KEY, JSON.stringify({ watchId: w.id, ads: slots.map(i => form['p' + i].value), date: form.date.value, at: Date.now() }));
+      });
+      show();
+      const b = $('[data-del]', panel);
+      if (b) b.onclick = async () => {
+        if (!confirm('¿Borrar este precio?')) return;
+        w.prices = w.prices.filter(p => p.id !== entry.id);
+        syncValue(w);
+        await saveWatch(w); close(); toast('Precio borrado'); refresh();
+      };
+    }, { onCancel: () => { if (!entry) clearPriceDraft(); } });
+}
+
+// ───────────────────────── Anuncios compartidos con la app ─────────────────────────
+// Android abre la app con ?share_text=… (share_target del manifest). Chrono24 comparte tres líneas: nombre, precio y enlace.
+const SHARE_KEY = 'fewatches-share', C24_FROM_KEY = 'fewatches-c24-from';
+const readLocal = k => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
+function parseAd(text) {
+  const clean = String(text || '').replace(/https?:\/\/\S+/g, '').trim();
+  const n = '\\d+(?:[.,\\u00a0\\u202f]\\d+)*', gap = '[^\\S\\n]*';
+  const found = [...clean.matchAll(new RegExp(`(?:€|EUR)${gap}(${n})|(${n})${gap}(?:€|EUR)`, 'gi'))];
+  const hit = found[found.length - 1];   // el nombre va delante y también puede llevar números
+  let raw = hit ? hit[1] || hit[2] : '';
+  if (/^\d{1,3}(,\d{3})+$/.test(raw)) raw = raw.replace(/,/g, '');   // 1,249 con formato inglés
+  const title = (hit ? clean.slice(0, hit.index) : clean).split('\n').map(x => x.trim()).filter(Boolean)[0] || '';
+  return { title, price: num(raw) };
+}
+// Recoge lo compartido y limpia la dirección, para que recargar no lo reciba dos veces
+function takeShare() {
+  const q = new URLSearchParams(location.search);
+  const text = ['share_title', 'share_text', 'share_url'].map(k => q.get(k)).filter(Boolean).join('\n');
+  if (!text) return;
+  localStorage.setItem(SHARE_KEY, JSON.stringify({ text, at: Date.now() }));
+  history.replaceState(null, '', location.pathname);
+}
+function shareForm(share, done) {
+  const ad = parseAd(share.text);
+  const clear = () => localStorage.removeItem(SHARE_KEY);
+  const owned = S.watches.filter(w => STATUSES[w.status]?.owned).sort((a, b) => watchName(a).localeCompare(watchName(b)));
+  if (!owned.length) { clear(); toast('No tienes relojes en propiedad donde guardar el precio'); return done(); }
+  // El reloj desde el que abriste Chrono24 en las últimas 24 horas
+  const from = readLocal(C24_FROM_KEY);
+  const target = from && Date.now() - from.at < 86400000 && owned.find(w => w.id === from.id);
+  const pick = target || (owned.length === 1 ? owned[0] : null);
+  const name = w => watchName(w) + (w.reference ? ' · ' + w.reference : '');
+  // Los anuncios del mismo día se suman a la media, también los que estabas apuntando a mano
+  const adsToday = id => {
+    const w = owned.find(x => x.id === id), d = getPriceDraft();
+    const drafted = d && d.watchId === id && d.date === today() ? d.ads.map(num).filter(x => x > 0) : [];
+    return [...((w?.prices || []).find(p => p.date === today())?.ads || []), ...drafted];
+  };
+  sheet(`
+    <h2>Anuncio recibido</h2>
+    <form class="form" autocomplete="off">
+      ${ad.title ? `<div class="full">${esc(ad.title)}</div>` : ''}
+      ${ad.price ? '' : '<div class="hint">No he encontrado un precio en euros en el anuncio. Escríbelo tú.</div>'}
+      ${money('price', 'Precio del anuncio (€)', ad.price || '', true)}
+      <label class="full">Guardar en<select name="watch" required>${pick ? '' : '<option value="">Elige el reloj…</option>'}
+        ${owned.map(w => `<option value="${w.id}" ${w === pick ? 'selected' : ''}>${esc(name(w))}</option>`).join('')}</select></label>
+      <div class="hint" id="shareInfo" aria-live="polite"></div>
+      <div class="full">${buttons('Guardar precio')}</div>
+    </form>`,
+    async d => {
+      const w = owned.find(x => x.id === d.watch), v = num(d.price);
+      if (!w) { toast('Elige el reloj'); return false; }
+      if (!(v > 0)) { toast('Pon el precio del anuncio'); return false; }
+      const ads = [...adsToday(w.id), v];
+      putPrice(w, today(), adsMean(ads), ads);
+      syncValue(w);
+      await saveWatch(w);
+      clear(); if (getPriceDraft()?.watchId === w.id) clearPriceDraft();
+      await openWatch(w.id);
+      $('#market').scrollIntoView();
+      toast(ads.length > 1 ? `Guardado. Media de hoy: ${eur(adsMean(ads))}` : 'Precio guardado');
+      setTimeout(done, 50);
+    },
+    panel => {
+      const form = $('form', panel);
+      const show = () => {
+        const w = owned.find(x => x.id === form.watch.value), v = num(form.price.value), prev = adsToday(w?.id);
+        const old = (w?.prices || []).find(p => p.date === today());
+        $('#shareInfo', panel).textContent = !w || !(v > 0) ? ''
+          : prev.length ? `Hoy ya tienes ${prev.length === 1 ? '1 anuncio' : prev.length + ' anuncios'} (${prev.map(eur).join(', ')}). Con este, la media queda en ${eur(adsMean([...prev, v]))}.`
+          : old ? `Sustituye los ${eur(old.v)} que pusiste hoy a mano.`
+          : `Será el precio de mercado de hoy.`;
+      };
+      form.addEventListener('input', show); show();
+    }, { guard: () => confirm('¿Descartar este anuncio?'), onCancel: () => { clear(); done(); } });
+}
 
 // ───────────────────────── Formularios ─────────────────────────
 let currentSheet = null;
@@ -1084,7 +1316,7 @@ function renderOwned() {
     <div class="panel"><h2>Mis relojes (${list.length})</h2><div class="list">${list.map(({ w, c }) => `<div class="item" data-open="${w.id}" style="cursor:pointer">
       <div class="thumb" ${w.photos?.length ? `data-photo="${w.coverId || w.photos[0]}"` : ''}>${ic('watch')}</div>
       <div class="grow"><div class="t">${esc(watchName(w))}</div>
-        <div class="small muted">Gastado ${tint(-c.total)} · ${c.value ? `Vale ${tint(c.value)}` : 'Sin valor real'}</div>
+        <div class="small muted">Gastado ${tint(-c.total)} · ${c.value ? `Vale ${tint(c.value)}${pricesOf(w).length ? ` (${fmtDate(pricesOf(w).pop().date)})` : ''}` : 'Sin valor real'}</div>
         <div class="small muted">Desde el ${fmtDate(closeDate(w))}</div></div>
       <div class="num ${cls(c.gain ?? 0)}">${c.gain == null ? '—' : eurSigned(c.gain)}</div></div>`).join('')}</div></div>
     <p class="small muted">Estos relojes no están en stock: lo gastado en ellos resta en Finanzas como gasto. El valor real es solo informativo y no suma en las cuentas.</p>`
@@ -1368,7 +1600,7 @@ function renderSettings() {
       <p><b>Invertido en un reloj</b> = compra + envío de compra (o su parte del lote) + todos sus gastos. La parte del lote queda fijada al cerrar el reloj.</p>
       <p><b>Beneficio de un reloj vendido</b> = precio de venta − comisión − envío que pagaste − invertido.</p>
       <p><b>Para piezas</b>: se da por cerrado y lo invertido cuenta como pérdida. <b>Devuelto</b>: el resultado es lo que te reembolsaron − lo invertido. Si te lo devuelve un comprador, se anula la venta y vuelve al stock.</p>
-      <p><b>En propiedad</b>: te lo quedas, así que sale del stock y lo gastado resta del resultado desde ese día. Su valor real es solo informativo. Si lo vuelves a poner en stock o lo vendes, deja de contar como gasto y las cuentas se recalculan.</p>
+      <p><b>En propiedad</b>: te lo quedas, así que sale del stock y lo gastado resta del resultado desde ese día. Su valor real es el último precio de mercado que hayas apuntado y es solo informativo. Si lo vuelves a poner en stock o lo vendes, deja de contar como gasto y las cuentas se recalculan.</p>
       <p><b>Balance total</b> = todo lo cobrado − todo lo gastado, incluido lo que sigue en stock. Lo que pones de tu bolsillo no suma.</p>
       <p><b>Resultado</b> = suma de beneficios de los cerrados − relojes en propiedad − gastos generales. Es el de la cuenta de resultados: un reloj solo cuenta cuando sale del stock.</p>
       <p><b>Colores</b>: verde lo que suma y rojo lo que resta. Lo invertido en un reloj que sigue en stock sale sin color en el catálogo, porque aún no es ni ganancia ni pérdida.</p>
@@ -1444,7 +1676,7 @@ async function importData(file) {
     console.error(e);
     return toast('La copia está dañada o no cabe. Tus datos siguen como estaban.');
   }
-  clearDraft();
+  clearDraft(); clearPriceDraft();
   photoURL.clear();
   await loadAll(); toast('Copia restaurada'); setTab('watches');
 }
@@ -1452,11 +1684,13 @@ async function wipe() {
   if (!confirm('¿Borrar TODO? Haz antes una copia si la quieres conservar.')) return;
   if (prompt('Escribe BORRAR para confirmar') !== 'BORRAR') return;
   for (const s of STORES) await dbClear(s);
-  clearDraft(); photoURL.clear(); await loadAll(); toast('Datos borrados'); setTab('watches');
+  clearDraft(); clearPriceDraft(); localStorage.removeItem(SHARE_KEY); photoURL.clear(); await loadAll(); toast('Datos borrados'); setTab('watches');
 }
 
 // ───────────────────────── Arranque ─────────────────────────
 document.addEventListener('click', e => {
+  const c24 = e.target.closest('[data-c24]');
+  if (c24) localStorage.setItem(C24_FROM_KEY, JSON.stringify({ id: c24.dataset.c24, at: Date.now() }));
   const o = e.target.closest('[data-open]'); if (o && !e.target.closest('#detail')) return openWatch(o.dataset.open);
   const a = e.target.closest('[data-act]'); if (!a || e.target.closest('#detail') || e.target.closest('#sheet')) return;
   if (a.dataset.act === 'export') exportData();
@@ -1469,14 +1703,24 @@ window.addEventListener('popstate', () => { if (!$('#sheet').hidden) { requestCl
 
 $$('.tabs button').forEach(b => { $('span', b).innerHTML = ic({ watches: 'watch', lots: 'box', owned: 'heart', finance: 'chart', settings: 'settings' }[b.dataset.tab]); });
 
+// Reabre lo que se quedó a medias si Android cerró la app
+async function resumeDrafts() {
+  const draft = getDraft();
+  if (draft && Date.now() - draft.at < 7 * 86400000) { watchForm(null, draft); toast('He recuperado el reloj que estabas editando'); return; }
+  if (draft) clearDraft();
+  const pd = getPriceDraft(), pw = pd && S.watches.find(w => w.id === pd.watchId);
+  if (pw && Date.now() - pd.at < 7 * 86400000) { await openWatch(pw.id); priceForm(pw); toast('He recuperado el precio que estabas apuntando'); }
+  else if (pd) clearPriceDraft();
+}
+
 (async function init() {
   db = await openDB();
   await loadAll();
   if (navigator.storage?.persist) navigator.storage.persist();
+  takeShare();
   history.pushState(null, '');
   render();
-  const draft = getDraft();
-  if (draft && Date.now() - draft.at < 7 * 86400000) { watchForm(null, draft); toast('He recuperado el reloj que estabas editando'); }
-  else if (draft) clearDraft();
+  const share = readLocal(SHARE_KEY);
+  if (share) shareForm(share, resumeDrafts); else await resumeDrafts();
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
 })();

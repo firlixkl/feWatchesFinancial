@@ -1,5 +1,5 @@
 // Service worker: guarda la app en el móvil para que funcione sin internet.
-const CACHE = 'fewatches-v6';
+const CACHE = 'fewatches-v7';
 const FILES = ['./', './index.html', './styles.css', './app.js', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', e => {
@@ -19,7 +19,8 @@ self.addEventListener('fetch', e => {
   e.respondWith(
     fetch(e.request)
       .then(res => {
-        if (res.ok && new URL(e.request.url).origin === location.origin) {
+        const url = new URL(e.request.url);
+        if (res.ok && url.origin === location.origin && !url.search) {
           const copy = res.clone();
           caches.open(CACHE).then(c => c.put(e.request, copy));
         }
