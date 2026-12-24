@@ -8,6 +8,7 @@ const ICONS = {
   watch: '<path d="M12 10v2.2l1.6 1" /><path d="m16.13 7.66-.81-4.05a2 2 0 0 0-2-1.61h-2.68a2 2 0 0 0-2 1.61l-.78 4.05" /><path d="m7.88 16.36.8 4a2 2 0 0 0 2 1.61h2.72a2 2 0 0 0 2-1.61l.81-4.05" /><circle cx="12" cy="12" r="6" />',
   box: '<path d="M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z" /><path d="M12 22V12" /><polyline points="3.29 7 12 12 20.71 7" /><path d="m7.5 4.27 9 5.15" />',
   chart: '<path d="M3 3v16a2 2 0 0 0 2 2h16" /><path d="M18 17V9" /><path d="M13 17V5" /><path d="M8 17v-3" />',
+  heart: '<path d="M2 9.5a5.5 5.5 0 0 1 9.591-3.676.56.56 0 0 0 .818 0A5.49 5.49 0 0 1 22 9.5c0 2.29-1.5 4-3 5.5l-5.492 5.313a2 2 0 0 1-3 .019L5 15c-1.5-1.5-3-3.2-3-5.5" />',
   settings: '<path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915" /><circle cx="12" cy="12" r="3" />',
   camera: '<path d="M13.997 4a2 2 0 0 1 1.76 1.05l.486.9A2 2 0 0 0 18.003 7H20a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h1.997a2 2 0 0 0 1.759-1.048l.489-.904A2 2 0 0 1 10.004 4z" /><circle cx="12" cy="13" r="3" />',
   image: '<rect width="18" height="18" x="3" y="3" rx="2" ry="2" /><circle cx="9" cy="9" r="2" /><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21" />',
@@ -38,11 +39,14 @@ const ICONS = {
 const ic = name => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${ICONS[name] || ICONS.other}</svg>`;
 
 // ───────────────────────── Constantes ─────────────────────────
+// open: sigue en stock. owned: te lo quedas; sale del stock y lo gastado cuenta como gasto, no como venta con pérdida
 const STATUSES = {
   comprado:       { label: 'Comprado',       open: true },
   en_reparacion:  { label: 'En reparación',  open: true },
+  arreglado:      { label: 'Arreglado',      open: true },
   a_la_venta:     { label: 'A la venta',     open: true },
   vendido:        { label: 'Vendido',        open: false },
+  en_propiedad:   { label: 'En propiedad',   open: false, owned: true },
   devuelto:       { label: 'Devuelto',       open: false },
   para_piezas:    { label: 'Para piezas',    open: false },
 };
@@ -141,7 +145,7 @@ async function remove(store, id) {
   S[store] = S[store].filter(x => x.id !== id);
   markDirty();
 }
-// Guarda un reloj y fija su parte del lote al cerrarlo (vendido, devuelto o para piezas),
+// Guarda un reloj y fija su parte del lote al cerrarlo (vendido, en propiedad, devuelto o para piezas),
 // para que tocar el lote después no cambie el beneficio de lo ya vendido.
 async function saveWatch(w) {
   if (!w.lotId || STATUSES[w.status]?.open) w.lotShare = null;
@@ -170,13 +174,15 @@ function num(v) {
 }
 // Como se escribe en España: 1.200 € o 1.200,50 € (sin decimales si es redondo, nunca uno solo)
 const fmtEUR = new Intl.NumberFormat('es-ES', { style: 'currency', currency: 'EUR', useGrouping: 'always', trailingZeroDisplay: 'stripIfInteger' });
-const eur = v => fmtEUR.format(Math.round((v || 0) * 100) / 100);
+const eur = v => fmtEUR.format((Math.round((v || 0) * 100) / 100) || 0).replace('-', '−');
 // En los estados contables, siempre con dos decimales y con el mismo signo menos
 const fmtEUR2 = new Intl.NumberFormat('es-ES', { style: 'currency', currency: 'EUR', useGrouping: 'always' });
 const eur2 = v => fmtEUR2.format((Math.round((v || 0) * 100) / 100) || 0).replace('-', '−');
 const neg0 = v => (v > 0.005 ? '−' : '') + eur(v);
 const eurSigned = v => (v > 0 ? '+' : '') + eur(v);
 const cls = v => v > 0.005 ? 'pos' : v < -0.005 ? 'neg' : '';
+// Importe en verde si es positivo y en rojo si es negativo
+const tint = v => `<span class="${cls(v)}">${eur(v)}</span>`;
 // Fecha local del móvil (no UTC: de madrugada daría el día anterior)
 const isoDay = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const today = () => isoDay(new Date());
@@ -241,13 +247,15 @@ function calc(w) {
   let income = 0;
   if (w.status === 'vendido') income = num(w.salePrice) - saleCosts;
   else if (w.status === 'devuelto') income = num(w.refundAmount);
-  const closed = !STATUSES[w.status]?.open;
+  const owned = !!STATUSES[w.status]?.owned;
+  const closed = !owned && !STATUSES[w.status]?.open;
+  const value = num(w.realValue);
   const profit = income - total;
   const labor = hours * num(S.settings.hourlyRate);
   const days = (w.status === 'vendido' && w.purchaseDate && w.saleDate)
     ? Math.round((new Date(w.saleDate) - new Date(w.purchaseDate)) / 86400000) : null;
   const target = num(w.targetPrice);
-  return { buy, extra, total, hours, saleCosts, income, closed, profit, labor, profitLabor: profit - labor,
+  return { buy, extra, total, hours, saleCosts, income, closed, owned, value, gain: value ? value - total : null, profit, labor, profitLabor: profit - labor,
            roi: total > 0 ? profit / total : NaN, days, target, potential: target ? target - total : null, lot, costs, times };
 }
 function dayOf(d, ts) { return d || (ts ? isoDay(new Date(ts)) : '0000-00-00'); }
@@ -278,6 +286,7 @@ function movements() {
 function closeDate(w) {
   if (w.status === 'vendido') return dayOf(w.saleDate, w.updatedAt);
   if (w.status === 'devuelto') return dayOf(w.refundDate, w.updatedAt);
+  if (w.status === 'en_propiedad') return dayOf(w.ownedDate || w.purchaseDate, w.createdAt);
   return dayOf((w.history || []).filter(h => h.status === w.status).pop()?.date, w.updatedAt);
 }
 // Cuando un gasto deja la caja en negativo, lo que falta se cuenta como aportado de tu bolsillo
@@ -294,6 +303,15 @@ function autoCapital() {
   }
   return auto;
 }
+const buyDate = (w, c) => c.lot ? dayOf(c.lot.date, c.lot.createdAt) : dayOf(w.purchaseDate, w.createdAt);
+// Gasto en los relojes que te quedas: cuenta desde el día en que pasan a ser tuyos; lo que les pongas después, en su fecha
+function ownedSpend() {
+  return S.watches.filter(w => STATUSES[w.status]?.owned).flatMap(w => {
+    const c = calc(w), since = closeDate(w), label = 'Me quedo ' + watchName(w);
+    const at = d => d > since ? d : since;
+    return [{ date: at(buyDate(w, c)), v: c.buy, label }, ...c.costs.map(e => ({ date: at(dayOf(e.date, e.updatedAt)), v: num(e.amount), label }))].filter(x => x.v);
+  });
+}
 // Existencias a precio de coste al terminar un día (sin fecha: ahora mismo)
 function stockAt(end) {
   const by = d => !end || d <= end;
@@ -302,7 +320,7 @@ function stockAt(end) {
   S.watches.forEach(w => {
     if (!STATUSES[w.status]?.open && by(closeDate(w))) return;
     const c = calc(w);
-    if (by(c.lot ? dayOf(c.lot.date, c.lot.createdAt) : dayOf(w.purchaseDate, w.createdAt))) v += c.buy;
+    if (by(buyDate(w, c))) v += c.buy;
     c.costs.forEach(e => { if (by(dayOf(e.date, e.updatedAt))) v += num(e.amount); });
   });
   return v;
@@ -317,7 +335,8 @@ function accounts(year) {
   const get = x => k[x] || 0;
   const stock = stockAt(end), stockStart = year ? stockAt(before) : 0;
   const purchases = get('compra') + get('arreglo') + get('reembolso');
-  const supplies = purchases + (stock - stockStart) + get('taller');
+  const owned = -ownedSpend().reduce((a, x) => a + (!year || x.date.slice(0, 4) === String(year) ? x.v : 0), 0);
+  const supplies = purchases + (stock - stockStart) + get('taller') - owned;
   const otherCosts = get('gastoVenta') + get('general');
   const collected = get('venta') + get('reembolso');
   const paid = get('compra') + get('arreglo') + get('taller') + otherCosts;
@@ -325,9 +344,9 @@ function accounts(year) {
   const upTo = (list, date, val) => list.reduce((a, x) => a + (!end || date(x) <= end ? val(x) : 0), 0);
   const capital = upTo(S.capital, x => dayOf(x.date), x => num(x.amount)) + upTo(autoCapital(), x => x.date, x => x.amount);
   const cash = capital + upTo(mv, m => m.date, m => m.v);
-  const result = get('venta') + supplies + otherCosts;
+  const result = get('venta') + supplies + owned + otherCosts;
   const equity = cash + stock;
-  return { get, stock, stockStart, purchases, supplies, otherCosts, collected, paid, balance: collected + paid, result, capital, cash, equity, previous: equity - capital - result };
+  return { get, owned, stock, stockStart, purchases, supplies, otherCosts, collected, paid, balance: collected + paid, result, capital, cash, equity, previous: equity - capital - result };
 }
 // Años con movimientos, del más reciente al más antiguo
 function activeYears() {
@@ -349,18 +368,24 @@ function totals() {
   const grossSales = all.filter(x => x.w.status === 'vendido').reduce((a, x) => a + num(x.w.salePrice), 0);
   const saleCosts = all.filter(x => x.w.status === 'vendido').reduce((a, x) => a + x.c.saleCosts, 0);
   const closed = all.filter(x => x.c.closed);
-  const open = all.filter(x => !x.c.closed);
+  const open = all.filter(x => !x.c.closed && !x.c.owned);
+  const owned = all.filter(x => x.c.owned);
+  const ownedCost = owned.reduce((a, x) => a + x.c.total, 0);
+  const ownedValue = owned.reduce((a, x) => a + x.c.value, 0);
+  // La diferencia solo compara los que tienen valor puesto
+  const ownedGain = owned.reduce((a, x) => a + (x.c.gain ?? 0), 0);
+  const unvalued = owned.filter(x => !x.c.value).length;
   const realized = closed.reduce((a, x) => a + x.c.profit, 0);
   const stockCost = open.reduce((a, x) => a + x.c.total, 0);
   const stockTarget = open.reduce((a, x) => a + (x.c.target || x.c.total), 0);
   // Parte de los lotes que no está asignada a ningún reloj
   const emptyLots = S.lots.reduce((a, l) => a + lotCost(l) - watchesInLot(l.id).reduce((b, w) => b + lotShare(l, w), 0), 0);
   const cash = capitalIn + income - purchases - extras - general;
-  const net = realized - general;
+  const net = realized - ownedCost - general;
   const hours = all.reduce((a, x) => a + x.c.hours, 0);
   const collected = income + saleCosts, spent = purchases + extras + general + saleCosts;
   return { all, collected, spent, balance: collected - spent, capitalIn, capitalManual, capitalAuto, auto, general, purchases, extras, income, grossSales, saleCosts, realized, net, stockCost: stockCost + emptyLots,
-           stockTarget: stockTarget + emptyLots, cash, hours, closed, open,
+           stockTarget: stockTarget + emptyLots, cash, hours, closed, open, owned, ownedCost, ownedValue, ownedGain, unvalued,
            winners: closed.filter(x => x.c.profit > 0.005).length, losers: closed.filter(x => x.c.profit < -0.005).length };
 }
 
@@ -374,11 +399,11 @@ function setTab(t) {
   window.scrollTo(0, 0);
 }
 function render() {
-  const titles = { watches: 'Mis relojes', lots: 'Lotes', finance: 'Finanzas', settings: 'Ajustes' };
+  const titles = { watches: 'Mis relojes', lots: 'Lotes', owned: 'En propiedad', finance: 'Finanzas', settings: 'Ajustes' };
   $('#title').textContent = titles[tab];
-  $('#fab').hidden = !(tab === 'watches' || tab === 'lots');
+  $('#fab').hidden = !['watches', 'lots', 'owned'].includes(tab);
   $('#topActions').innerHTML = '';
-  ({ watches: renderWatches, lots: renderLots, finance: renderFinance, settings: renderSettings })[tab]();
+  ({ watches: renderWatches, lots: renderLots, owned: renderOwned, finance: renderFinance, settings: renderSettings })[tab]();
   renderTimerBar();
 }
 
@@ -431,7 +456,10 @@ function cardHTML(w) {
   if (c.closed) {
     price = `<span class="${cls(c.profit)}">${eurSigned(c.profit)}</span>`;
     sub = w.status !== 'vendido' ? STATUSES[w.status].label : num(w.salePrice) ? `Vendido en ${eur(num(w.salePrice))}` : 'Falta el precio de venta';
-  } else if (listed) { price = eur(listed); sub = invested; }
+  } else if (c.owned) {
+    price = `${eur(c.total)} <small>gastado</small>`;
+    sub = c.value ? `Valor real ${eur(c.value)}` : 'Sin valor real';
+  } else if (listed) { price = tint(listed); sub = invested; }
   else { price = `${eur(c.total)} <small>invertido</small>`; sub = w.status === 'a_la_venta' ? 'Sin precio publicado' : c.target ? `Objetivo ${eur(c.target)}` : ''; }
   return `<div class="card" data-open="${w.id}">
     <div class="ph" ${w.photos?.length ? `data-photo="${w.coverId || w.photos[0]}"` : ''}>${ic('watch')}</div>
@@ -466,7 +494,9 @@ async function openWatch(id) {
   const spec = (l, v) => v ? `<div><small>${l}</small>${esc(v)}</div>` : '';
   const listed = w.status === 'a_la_venta' && num(w.listedPrice);
   const headPrice = listed
-    ? `${eur(listed)} <span class="muted small" style="font-weight:400">publicado</span><div class="muted invested">Invertido ${eur(c.total)}</div>`
+    ? `${tint(listed)} <span class="muted small" style="font-weight:400">publicado</span><div class="muted invested">Invertido ${eur(c.total)}</div>`
+    : c.owned
+    ? `${eur(c.total)} <span class="muted small" style="font-weight:400">gastado</span>`
     : c.closed
     ? `<span class="${cls(c.profit)}">${eurSigned(c.profit)}</span>`
     : `${eur(c.total)} <span class="muted small" style="font-weight:400">invertido</span>`;
@@ -488,29 +518,33 @@ async function openWatch(id) {
         <button data-act="sell"><span>${ic('money')}</span>${w.status === 'vendido' ? 'Venta' : 'Vender'}</button>
       </div>
       ${w.status === 'vendido' && !num(w.salePrice) ? `<div class="banner">${ic('warn')}<span>Falta el precio de venta, así que ahora cuenta como pérdida.</span><button data-act="sell">Ponerlo</button></div>` : ''}
+      ${c.owned && !c.value ? `<div class="banner">${ic('heart')}<span>Ponle su valor real para compararlo con lo que te has gastado.</span><button data-act="status">Ponerlo</button></div>` : ''}
       <div class="panel">
         <h2>Números</h2>
         <div class="rows">
-          <div class="row"><span>${c.lot ? `Compra (parte del lote de ${eur(lotCost(c.lot))})` : 'Compra' + (num(w.purchaseShipping) ? ' + envío' : '')}</span><span class="num">${eur(c.buy)}</span></div>
-          <div class="row"><span>Gastos y arreglos (${c.costs.length})</span><span class="num">${eur(c.extra)}</span></div>
-          <div class="row total"><span>Total invertido</span><span class="num">${eur(c.total)}</span></div>
+          <div class="row"><span>${c.lot ? `Compra (parte del lote de ${eur(lotCost(c.lot))})` : 'Compra' + (num(w.purchaseShipping) ? ' + envío' : '')}</span><span class="num">${tint(-c.buy)}</span></div>
+          <div class="row"><span>Gastos y arreglos (${c.costs.length})</span><span class="num">${tint(-c.extra)}</span></div>
+          <div class="row total"><span>${c.owned ? 'Total gastado' : 'Total invertido'}</span><span class="num">${tint(-c.total)}</span></div>
           ${w.status === 'vendido' ? `
-            <div class="row"><span>Precio de venta</span><span class="num">${eur(num(w.salePrice))}</span></div>
-            ${c.saleCosts ? `<div class="row"><span>Comisión y envío de la venta</span><span class="num">${neg0(c.saleCosts)}</span></div>` : ''}
+            <div class="row"><span>Precio de venta</span><span class="num">${tint(num(w.salePrice))}</span></div>
+            ${c.saleCosts ? `<div class="row"><span>Comisión y envío de la venta</span><span class="num">${tint(-c.saleCosts)}</span></div>` : ''}
             <div class="row total"><span>Beneficio</span><span class="num ${cls(c.profit)}">${eurSigned(c.profit)} · ${pct(c.roi)}</span></div>`
           : w.status === 'devuelto' ? `
-            <div class="row"><span>Reembolso recibido</span><span class="num">${eur(c.income)}</span></div>
+            <div class="row"><span>Reembolso recibido</span><span class="num">${tint(c.income)}</span></div>
             <div class="row total"><span>Resultado</span><span class="num ${cls(c.profit)}">${eurSigned(c.profit)}</span></div>`
+          : c.owned ? (c.value ? `
+            <div class="row"><span>Valor real</span><span class="num">${tint(c.value)}</span></div>
+            <div class="row total"><span>Diferencia</span><span class="num ${cls(c.gain)}">${eurSigned(c.gain)}</span></div>` : '')
           : w.status === 'para_piezas' ? `
             <div class="row total"><span>Pérdida (usado como donante)</span><span class="num neg">${eurSigned(c.profit)}</span></div>`
           : `
-            ${listed ? `<div class="row"><span>Publicado${w.listedPlatform ? ' en ' + esc(w.listedPlatform) : ''}</span><span class="num">${eur(num(w.listedPrice))}</span></div>` : ''}
-            ${c.target ? `<div class="row"><span>Precio objetivo</span><span class="num">${eur(c.target)}</span></div>
+            ${listed ? `<div class="row"><span>Publicado${w.listedPlatform ? ' en ' + esc(w.listedPlatform) : ''}</span><span class="num">${tint(num(w.listedPrice))}</span></div>` : ''}
+            ${c.target ? `<div class="row"><span>Precio objetivo</span><span class="num">${tint(c.target)}</span></div>
             <div class="row"><span>Beneficio si se vende al objetivo</span><span class="num ${cls(c.potential)}">${eurSigned(c.potential)}</span></div>` : ''}`}
           <div class="row"><span>Horas de trabajo</span><span class="num">${fmtHours(c.hours)}</span></div>
           ${c.hours > 0.01 ? `<div class="row"><span>Horas valoradas a ${eur(num(S.settings.hourlyRate))}/h</span><span class="num">${eur(c.labor)}</span></div>
             ${c.closed ? `<div class="row"><span>Beneficio contando horas</span><span class="num ${cls(c.profitLabor)}">${eurSigned(c.profitLabor)}</span></div>
-            <div class="row"><span>Ganado por hora</span><span class="num">${eur(c.profit / c.hours)}/h</span></div>` : ''}` : ''}
+            <div class="row"><span>Ganado por hora</span><span class="num ${cls(c.profit)}">${eur(c.profit / c.hours)}/h</span></div>` : ''}` : ''}
           ${c.days != null ? `<div class="row"><span>Días hasta vender</span><span class="num">${c.days}</span></div>` : ''}
         </div>
       </div>
@@ -522,7 +556,7 @@ async function openWatch(id) {
           ${spec('Diámetro', w.size)}${spec('Material', w.material)}
           <div><small>Caja / papeles</small>${w.box ? 'Con caja' : 'Sin caja'} · ${w.papers ? 'con papeles' : 'sin papeles'}</div>
           ${spec('Comprado en', w.purchasePlatform)}${spec('Fecha de compra', fmtDate(w.purchaseDate))}
-          ${spec('Vendedor', w.seller)}${w.status === 'vendido' ? spec('Vendido en', w.salePlatform) + spec('Fecha de venta', fmtDate(w.saleDate)) + spec('Comprador', w.buyer) : ''}
+          ${spec('Vendedor', w.seller)}${w.status === 'vendido' ? spec('Vendido en', w.salePlatform) + spec('Fecha de venta', fmtDate(w.saleDate)) + spec('Comprador', w.buyer) : ''}${c.owned ? spec('Me lo quedo desde', fmtDate(closeDate(w))) : ''}
         </div>
         ${w.notes ? `<h3>Notas</h3><div style="white-space:pre-wrap">${esc(w.notes)}</div>` : ''}
       </div>
@@ -653,10 +687,10 @@ function readForm(form) {
   return data;
 }
 
-function watchForm(w, draft) {
+function watchForm(w, draft, status = 'comprado') {
   const isNew = draft ? draft.isNew : !w;
   if (draft) w = draft.w;
-  else w = w ? structuredClone(w) : { id: uid(), createdAt: Date.now(), status: 'comprado', purchaseDate: today(), photos: [], history: [] };
+  else w = w ? structuredClone(w) : { id: uid(), createdAt: Date.now(), status, purchaseDate: today(), photos: [], history: [] };
   let photos = draft ? [...draft.photos] : [...(w.photos || [])];
   let cover = draft ? draft.cover : (w.coverId || photos[0] || null);
   const newIds = draft ? [...draft.newIds] : [];   // fotos añadidas en esta edición (ya guardadas en el móvil)
@@ -686,6 +720,7 @@ function watchForm(w, draft) {
       ${money('targetPrice', 'Precio objetivo (€)', w.targetPrice)}
       <label>Estado<select name="status">${Object.entries(STATUSES).map(([k, v]) => `<option value="${k}" ${w.status === k ? 'selected' : ''}>${v.label}</option>`).join('')}</select></label>
       ${w.status === 'a_la_venta' && !isNew ? money('listedPrice', 'Precio publicado (€)', w.listedPrice, true) : ''}
+      ${money('realValue', 'Valor real, lo que vale hoy (€)', w.realValue, true)}
       <details class="more full" ${isNew && !draft ? '' : 'open'}><summary>Más detalles</summary><div class="form">
         ${conditionSel(w.condition)}
         <label>Movimiento<select name="movement">${['', 'Automático', 'Manual', 'Cuarzo', 'Mecacuarzo', 'Otro'].map(m => `<option ${w.movement === m ? 'selected' : ''}>${m}</option>`).join('')}</select></label>
@@ -720,6 +755,7 @@ function watchForm(w, draft) {
       for (const old of (before?.photos || [])) if (!photos.includes(old)) { await dbDel('photos', old); photoURL.delete(old); }
       for (const id of newIds) if (!photos.includes(id)) { await dbDel('photos', id); photoURL.delete(id); }
       w.photos = photos; w.coverId = photos.includes(cover) ? cover : photos[0] || null;
+      if (w.status === 'en_propiedad' && prevStatus !== w.status) w.ownedDate = isNew ? w.purchaseDate || today() : today();
       if (!isNew && prevStatus !== w.status) (w.history ||= []).push({ date: today(), status: w.status });
       await saveWatch(w);
       clearDraft();
@@ -737,6 +773,8 @@ function watchForm(w, draft) {
         $('#lotHint', panel).hidden = !inLot;
       };
       formEl.lotId.addEventListener('change', lotUI); lotUI();
+      const ownedUI = () => { formEl.realValue.closest('label').hidden = formEl.status.value !== 'en_propiedad'; };
+      formEl.status.addEventListener('change', ownedUI); ownedUI();
       const pe = $('#pe', panel);
       const addFiles = async files => {
         for (const f of files) {
@@ -890,18 +928,29 @@ function statusForm(w, preset) {
       w.status = d.status;
       if (d.status === 'a_la_venta') Object.assign(w, { listedPrice: d.listedPrice, listedPlatform: d.listedPlatform, listedDate: d.date });
       if (d.status === 'devuelto') Object.assign(w, { refundAmount: d.refundAmount, refundDate: d.date });
+      if (d.status === 'en_propiedad') {
+        Object.assign(w, { realValue: d.realValue, ownedDate: d.date });
+        // Si solo corriges la fecha, el historial se corrige con ella
+        const h = prev === d.status && (w.history || []).findLast(x => x.status === d.status);
+        if (h) h.date = d.date;
+      }
       if (sold) annulSale(w, d.date, d.note);
       else if (prev !== d.status || d.note) (w.history ||= []).push({ date: d.date, status: d.status, note: d.note });
       await saveWatch(w); toast('Estado actualizado'); refresh();
     },
     panel => {
       const sel = $('#stSel', panel), ex = $('#stExtra', panel);
+      const date = $('[name=date]', panel);
+      let dateTouched = false;
+      date.oninput = () => { dateTouched = true; };
       const draw = () => {
         const v = sel.value;
+        if (!dateTouched) date.value = v === 'en_propiedad' && w.status === v ? closeDate(w) : today();
         const undo = sold && v !== 'vendido' ? `<div class="hint">Se anula la venta${num(w.salePrice) ? ` de ${eur(num(w.salePrice))}` : ''}${v === 'devuelto' ? ' y el reloj vuelve al stock como «Comprado»' : ''}.</div>` : '';
         const body = sold && v === 'devuelto' ? money('lost', 'Lo que pierdo con la devolución, p. ej. envíos (€, opcional)', '', true)
           : v === 'a_la_venta' ? money('listedPrice', 'Precio publicado (€)', w.listedPrice || w.targetPrice) + platformSel('listedPlatform', 'Plataforma', w.listedPlatform)
           : v === 'devuelto' ? money('refundAmount', 'Dinero que me devolvieron (€)', w.refundAmount, true) + '<div class="hint">Para cuando devuelves un reloj a quien te lo vendió.</div>'
+          : v === 'en_propiedad' ? money('realValue', 'Valor real, lo que vale hoy (€)', w.realValue || w.targetPrice, true) + '<div class="hint">Te lo quedas: sale del stock y lo que te ha costado pasa a contar como gasto. Si más adelante lo vendes, cambia el estado y vuelve a contar como los demás.</div>'
           : v === 'para_piezas' ? '<div class="hint">Se da por cerrado y su coste cuenta como pérdida (lo usas de donante).</div>'
           : v === 'vendido' ? '<div class="hint">Al guardar se abre el formulario de venta.</div>' : '';
         ex.innerHTML = undo || body ? `<div class="form">${body}${undo}</div>` : '';
@@ -937,8 +986,8 @@ function sellForm(w) {
       const upd = () => {
         const net = num(f.salePrice.value) - num(f.saleCommission.value) - num(f.saleShipping.value);
         const p = net - c.total;
-        pv.innerHTML = `<div class="rows"><div class="row"><span>Invertido</span><span class="num">${eur(c.total)}</span></div>
-          <div class="row"><span>Cobras neto</span><span class="num">${eur(net)}</span></div>
+        pv.innerHTML = `<div class="rows"><div class="row"><span>Invertido</span><span class="num">${tint(-c.total)}</span></div>
+          <div class="row"><span>Cobras neto</span><span class="num">${tint(net)}</span></div>
           <div class="row total"><span>Beneficio</span><span class="num ${cls(p)}">${eurSigned(p)}</span></div></div>`;
       };
       f.addEventListener('input', upd); upd();
@@ -958,7 +1007,7 @@ function renderLots() {
         <button class="icon-btn" data-edit-lot="${l.id}" aria-label="Editar">${ic('edit')}</button>
       </div>
       <div class="rows" style="margin-top:8px">
-        <div class="row"><span>Coste del lote</span><span class="num">${eur(lotCost(l))}</span></div>
+        <div class="row"><span>Coste del lote</span><span class="num">${tint(-lotCost(l))}</span></div>
         <div class="row"><span>Relojes</span><span class="num">${ws.length}</span></div>
         <div class="row"><span>Resultado de los cerrados (${closed.length}/${ws.length})</span><span class="num ${cls(res)}">${closed.length ? eurSigned(res) : '—'}</span></div>
       </div>
@@ -1020,8 +1069,31 @@ function lotForm(lot) {
     });
 }
 
+// ───────────────────────── En propiedad ─────────────────────────
+function renderOwned() {
+  const T = totals();
+  const list = T.owned.slice().sort((a, b) => b.c.value - a.c.value || b.c.total - a.c.total);
+  $('#view').innerHTML = list.length ? `
+    <div class="kpis">
+      <div class="kpi hero"><div class="l">Diferencia entre lo que valen y lo que te han costado</div>
+        <div class="v num ${cls(T.ownedGain)}">${T.unvalued === list.length ? '—' : eurSigned(T.ownedGain)}</div>
+        <div class="s">${T.unvalued ? `${T.unvalued === 1 ? 'Falta 1 reloj' : `Faltan ${T.unvalued} relojes`} por valorar, no ${T.unvalued === 1 ? 'cuenta' : 'cuentan'} en la diferencia.` : `${list.length} ${list.length === 1 ? 'reloj' : 'relojes'} en propiedad`}</div></div>
+      <div class="kpi"><div class="l">Gastado en ellos</div><div class="v num">${tint(-T.ownedCost)}</div><div class="s">Compra, arreglos y piezas</div></div>
+      <div class="kpi"><div class="l">Valor real</div><div class="v num">${tint(T.ownedValue)}</div><div class="s">Lo que valen hoy, según tú</div></div>
+    </div>
+    <div class="panel"><h2>Mis relojes (${list.length})</h2><div class="list">${list.map(({ w, c }) => `<div class="item" data-open="${w.id}" style="cursor:pointer">
+      <div class="thumb" ${w.photos?.length ? `data-photo="${w.coverId || w.photos[0]}"` : ''}>${ic('watch')}</div>
+      <div class="grow"><div class="t">${esc(watchName(w))}</div>
+        <div class="small muted">Gastado ${tint(-c.total)} · ${c.value ? `Vale ${tint(c.value)}` : 'Sin valor real'}</div>
+        <div class="small muted">Desde el ${fmtDate(closeDate(w))}</div></div>
+      <div class="num ${cls(c.gain ?? 0)}">${c.gain == null ? '—' : eurSigned(c.gain)}</div></div>`).join('')}</div></div>
+    <p class="small muted">Estos relojes no están en stock: lo gastado en ellos resta en Finanzas como gasto. El valor real es solo informativo y no suma en las cuentas.</p>`
+    : `<div class="empty"><div class="big">${ic('heart')}</div>Aquí verás los relojes que te quedas, cuánto te has gastado en ellos y cuánto valen.<br><br>Abre un reloj y cambia su estado a <b>En propiedad</b>, o pulsa <b>+</b> para añadir uno nuevo.</div>`;
+  fillPhotos($('#view'));
+}
+
 // ───────────────────────── Finanzas ─────────────────────────
-const accRow = (label, v, cl = '') => `<div class="row ${cl}"><span>${label}</span><span class="num">${eur2(v)}</span></div>`;
+const accRow = (label, v, cl = '') => `<div class="row ${cl}"><span>${label}</span><span class="num ${cls(v)}">${eur2(v)}</span></div>`;
 function resultsHTML(A) {
   return `<div class="rows acc">
     ${accRow('Ventas (cifra de negocios)', A.get('venta'), 'head')}
@@ -1031,6 +1103,8 @@ function resultsHTML(A) {
     ${accRow('Arreglos y piezas', A.get('arreglo'), 'sub')}
     ${accRow('Trabajos de otros relojeros', A.get('taller'), 'sub')}
     ${accRow('Variación de existencias', A.stock - A.stockStart, 'sub')}
+    ${A.owned ? accRow('Pasado a relojes en propiedad', -A.owned, 'sub') : ''}
+    ${A.owned ? accRow('Relojes que me quedo (en propiedad)', A.owned, 'head') : ''}
     ${accRow('Otros gastos de explotación', A.otherCosts, 'head')}
     ${accRow('Comisiones y envíos de venta', A.get('gastoVenta'), 'sub')}
     ${accRow('Gastos generales', A.get('general'), 'sub')}
@@ -1080,13 +1154,15 @@ function renderFinance() {
       <button class="btn" data-add-exp>${ic('tools')} Gasto general</button>
     </div>
     <div class="kpis">
-      <div class="kpi hero"><div class="l">Balance total</div><div class="v num">${eurSigned(T.balance)}</div>
-        <div class="s">Cobrado ${eur(T.collected)} · Gastado ${eur(T.spent)}</div><div class="s">El dinero que pones de tu bolsillo no cuenta como ganancia.</div></div>
+      <div class="kpi hero"><div class="l">Balance total</div><div class="v num ${cls(T.balance)}">${eurSigned(T.balance)}</div>
+        <div class="s">Cobrado ${tint(T.collected)} · Gastado ${tint(-T.spent)}</div><div class="s">El dinero que pones de tu bolsillo no cuenta como ganancia.</div></div>
       <div class="kpi"><div class="l">Resultado (beneficio)</div><div class="v num ${cls(T.net)}">${eurSigned(T.net)}</div><div class="s">${T.closed.length} cerrados · ${T.winners} con ganancia · ${T.losers} con pérdida</div></div>
-      <div class="kpi"><div class="l">En stock, a coste</div><div class="v num">${eur(T.stockCost)}</div><div class="s">${T.open.length} ${T.open.length === 1 ? 'reloj' : 'relojes'} · a precio objetivo ${eur(T.stockTarget)} (<span class="${cls(potential)}">${eurSigned(potential)}</span>)</div></div>
-      <div class="kpi" data-add-cap style="cursor:pointer"><div class="l">Puesto de mi bolsillo ${ic('edit')}</div><div class="v num">${eur(T.capitalIn)}</div><div class="s">${T.capitalAuto > 0.005 ? `${eur(T.capitalManual)} a mano · ${eur(T.capitalAuto)} automático` : T.capitalIn ? 'Toca para añadir más' : 'Toca para apuntar tu capital'}</div></div>
-      <div class="kpi"><div class="l">Caja estimada</div><div class="v num ${T.cash < -0.005 ? 'neg' : ''}">${eur(T.cash)}</div><div class="s">${T.cash < -0.005 ? 'Falta apuntar aportaciones' : 'Dinero libre para reinvertir'}</div></div>
-      <div class="kpi wide"><div class="s" style="margin:0">Balance total = resultado (${eurSigned(T.net)}) − lo que tienes en stock (${eur(T.stockCost)})</div></div>
+      <div class="kpi"><div class="l">En stock, a coste</div><div class="v num">${tint(T.stockCost)}</div><div class="s">${T.open.length} ${T.open.length === 1 ? 'reloj' : 'relojes'} · a precio objetivo ${tint(T.stockTarget)} (<span class="${cls(potential)}">${eurSigned(potential)}</span>)</div></div>
+      <div class="kpi" data-add-cap style="cursor:pointer"><div class="l">Puesto de mi bolsillo ${ic('edit')}</div><div class="v num">${tint(T.capitalIn)}</div><div class="s">${T.capitalAuto > 0.005 ? `${tint(T.capitalManual)} a mano · ${tint(T.capitalAuto)} automático` : T.capitalIn ? 'Toca para añadir más' : 'Toca para apuntar tu capital'}</div></div>
+      <div class="kpi"><div class="l">Caja estimada</div><div class="v num">${tint(T.cash)}</div><div class="s">${T.cash < -0.005 ? 'Falta apuntar aportaciones' : 'Dinero libre para reinvertir'}</div></div>
+      ${T.owned.length ? `<div class="kpi wide" data-go-owned style="cursor:pointer"><div class="l">Relojes en propiedad (${T.owned.length})</div><div class="v num">${tint(-T.ownedCost)}</div>
+        <div class="s">Gasto ya restado del resultado · ${T.ownedValue ? `valen ${tint(T.ownedValue)}` : 'sin valor real puesto'} · toca para verlos</div></div>` : ''}
+      <div class="kpi wide"><div class="s" style="margin:0">Balance total = resultado (<span class="${cls(T.net)}">${eurSigned(T.net)}</span>) − lo que tienes en stock (${tint(T.stockCost)})</div></div>
     </div>
 
     <h2 class="sect">Cuentas</h2>
@@ -1098,7 +1174,7 @@ function renderFinance() {
     <h2 class="sect">Análisis</h2>
     <div class="panel"><h2>Tu tiempo</h2><div class="rows">
       <div class="row"><span>Horas trabajadas</span><span class="num">${fmtHours(T.hours)}</span></div>
-      ${perHour != null ? `<div class="row"><span>Ganado por hora (relojes cerrados)</span><span class="num">${eur(perHour)}/h</span></div>` : ''}
+      ${perHour != null ? `<div class="row"><span>Ganado por hora (relojes cerrados)</span><span class="num ${cls(perHour)}">${eur(perHour)}/h</span></div>` : ''}
     </div></div>
     <div class="panel"><h2>Evolución del resultado acumulado</h2><div id="cumChart"></div></div>
 
@@ -1141,16 +1217,18 @@ function renderFinance() {
   fillPhotos($('#view'));
   $$('[data-year]').forEach(b => b.onclick = () => { ui.finYear = b.dataset.year ? +b.dataset.year : null; renderFinance(); });
   $$('[data-fin]').forEach(b => b.onclick = () => { ui.finTab = b.dataset.fin; renderFinance(); });
+  const go = $('[data-go-owned]'); if (go) go.onclick = () => setTab('owned');
   $$('[data-add-cap]').forEach(b => b.onclick = () => capitalForm());
   $$('[data-edit-cap]').forEach(b => b.onclick = () => capitalForm(S.capital.find(x => x.id === b.dataset.editCap)));
   $$('[data-add-exp]').forEach(b => b.onclick = () => expenseForm());
   $$('[data-edit-exp]').forEach(b => b.onclick = () => expenseForm(S.expenses.find(x => x.id === b.dataset.editExp)));
 }
 
-// Gráfico de línea: resultado acumulado (ventas cerradas − gastos generales) en el tiempo
+// Gráfico de línea: resultado acumulado (ventas cerradas − relojes que te quedas − gastos generales) en el tiempo
 function drawCumulative(el, T) {
   const ev = [];
   T.closed.forEach(x => ev.push({ date: closeDate(x.w), v: x.c.profit, label: watchName(x.w) }));
+  ownedSpend().forEach(x => ev.push({ ...x, v: -x.v }));
   S.expenses.forEach(x => ev.push({ date: x.date || today(), v: -num(x.amount), label: x.concept || 'Gasto general' }));
   if (ev.length < 2) { el.innerHTML = '<div class="muted small">Necesito al menos dos ventas o gastos para dibujar la evolución.</div>'; return; }
   ev.sort((a, b) => a.date.localeCompare(b.date));
@@ -1175,9 +1253,9 @@ function drawCumulative(el, T) {
     <path class="area" d="${area}"/><path class="line" d="${d} H${X(t1)}"/>
     ${pts.map((p, i) => `<circle class="dot" cx="${X(p.t)}" cy="${Y(p.y)}" r="4"/><rect class="hit" data-i="${i}" x="${X(p.t) - 12}" y="${P.t}" width="24" height="${H - P.t - P.b}"/>`).join('')}
   </svg>
-  <div class="small muted">Ahora: <b class="${cls(last.y)}">${eurSigned(last.y)}</b>. Cada escalón es una venta cerrada o un gasto general.</div>
+  <div class="small muted">Ahora: <b class="${cls(last.y)}">${eurSigned(last.y)}</b>. Cada escalón es una venta cerrada, un reloj que te quedas o un gasto general.</div>
   <details class="tbl"><summary>Ver tabla</summary><table><tr><th>Fecha</th><th>Movimiento</th><th class="r">Importe</th><th class="r">Acumulado</th></tr>
-    ${pts.map(p => `<tr><td>${fmtDate(p.date)}</td><td>${esc(p.label)}</td><td class="r ${cls(p.v)}">${eurSigned(p.v)}</td><td class="r">${eur(p.y)}</td></tr>`).join('')}</table></details>`;
+    ${pts.map(p => `<tr><td>${fmtDate(p.date)}</td><td>${esc(p.label)}</td><td class="r ${cls(p.v)}">${eurSigned(p.v)}</td><td class="r ${cls(p.y)}">${eur(p.y)}</td></tr>`).join('')}</table></details>`;
   attachTips(el, $$('.hit', el), i => { const p = pts[i]; return `${fmtDate(p.date)} · ${p.label}: ${eurSigned(p.v)} → ${eur(p.y)}`; });
 }
 function niceStep(x) { const p = Math.pow(10, Math.floor(Math.log10(x || 1))); const n = x / p; return (n <= 1 ? 1 : n <= 2 ? 2 : n <= 5 ? 5 : 10) * p; }
@@ -1215,8 +1293,8 @@ function drawPlatforms(el, T) {
       return `<div class="hb" data-i="${i}"><span class="lbl">${esc(k)}</span><div class="track"><div class="axis0" style="left:${z}%"></div><div class="bar ${r.v < 0 ? 'neg' : ''}" style="left:${left}%;width:${Math.max(w, 0.5)}%"></div></div><span class="val num ${cls(r.v)}">${eurSigned(r.v)}</span></div>`;
     }).join('')}</div>
     <table style="margin-top:10px">${ui.finTab === 'venta'
-      ? `<tr><th>Plataforma</th><th class="r">Ventas</th><th class="r">Facturado</th><th class="r">Media/reloj</th><th class="r">Días</th></tr>${rows.map(([k, r]) => `<tr><td>${esc(k)}</td><td class="r">${r.n}</td><td class="r">${eur(r.rev)}</td><td class="r ${cls(r.v)}">${eurSigned(r.v / r.n)}</td><td class="r">${r.days.length ? Math.round(r.days.reduce((a, b) => a + b, 0) / r.days.length) : '—'}</td></tr>`).join('')}`
-      : `<tr><th>Plataforma</th><th class="r">Relojes</th><th class="r">Gastado</th><th class="r">Cerrados</th></tr>${rows.map(([k, r]) => `<tr><td>${esc(k)}</td><td class="r">${r.n}</td><td class="r">${eur(r.spent)}</td><td class="r">${r.closed}</td></tr>`).join('')}`}</table>`;
+      ? `<tr><th>Plataforma</th><th class="r">Ventas</th><th class="r">Facturado</th><th class="r">Media/reloj</th><th class="r">Días</th></tr>${rows.map(([k, r]) => `<tr><td>${esc(k)}</td><td class="r">${r.n}</td><td class="r">${tint(r.rev)}</td><td class="r ${cls(r.v)}">${eurSigned(r.v / r.n)}</td><td class="r">${r.days.length ? Math.round(r.days.reduce((a, b) => a + b, 0) / r.days.length) : '—'}</td></tr>`).join('')}`
+      : `<tr><th>Plataforma</th><th class="r">Relojes</th><th class="r">Gastado</th><th class="r">Cerrados</th></tr>${rows.map(([k, r]) => `<tr><td>${esc(k)}</td><td class="r">${r.n}</td><td class="r">${tint(-r.spent)}</td><td class="r">${r.closed}</td></tr>`).join('')}`}</table>`;
   attachTips(el, $$('.hb', el), i => { const [k, r] = rows[i]; return `${k}: ${r.n} reloj${r.n === 1 ? '' : 'es'} · ${eurSigned(r.v)}`; });
 }
 
@@ -1290,8 +1368,10 @@ function renderSettings() {
       <p><b>Invertido en un reloj</b> = compra + envío de compra (o su parte del lote) + todos sus gastos. La parte del lote queda fijada al cerrar el reloj.</p>
       <p><b>Beneficio de un reloj vendido</b> = precio de venta − comisión − envío que pagaste − invertido.</p>
       <p><b>Para piezas</b>: se da por cerrado y lo invertido cuenta como pérdida. <b>Devuelto</b>: el resultado es lo que te reembolsaron − lo invertido. Si te lo devuelve un comprador, se anula la venta y vuelve al stock.</p>
+      <p><b>En propiedad</b>: te lo quedas, así que sale del stock y lo gastado resta del resultado desde ese día. Su valor real es solo informativo. Si lo vuelves a poner en stock o lo vendes, deja de contar como gasto y las cuentas se recalculan.</p>
       <p><b>Balance total</b> = todo lo cobrado − todo lo gastado, incluido lo que sigue en stock. Lo que pones de tu bolsillo no suma.</p>
-      <p><b>Resultado</b> = suma de beneficios de los cerrados − gastos generales. Es el de la cuenta de resultados: un reloj solo cuenta cuando sale del stock.</p>
+      <p><b>Resultado</b> = suma de beneficios de los cerrados − relojes en propiedad − gastos generales. Es el de la cuenta de resultados: un reloj solo cuenta cuando sale del stock.</p>
+      <p><b>Colores</b>: verde lo que suma y rojo lo que resta. Lo invertido en un reloj que sigue en stock sale sin color en el catálogo, porque aún no es ni ganancia ni pérdida.</p>
       <p><b>Cuentas</b>: siguen el esquema del Plan General de Contabilidad de pymes, por años naturales y a precio de coste. Son orientativas: no incluyen IVA, IRPF ni amortizaciones, y no sustituyen a los libros oficiales.</p>
       <p><b>Dinero aportado</b> = lo que apuntas a mano + lo que se aporta solo cuando un gasto deja la caja por debajo de cero (solo la parte que falta).</p>
       <p><b>Caja estimada</b> = dinero aportado + lo cobrado − todo lo gastado. <b>Patrimonio neto</b> = caja + stock a coste.</p>
@@ -1383,11 +1463,11 @@ document.addEventListener('click', e => {
   if (a.dataset.act === 'wipe') wipe();
 });
 $$('.tabs button').forEach(b => b.onclick = () => { if (openWatchId) { openWatchId = null; $('#detail').hidden = true; document.body.style.overflow = ''; } setTab(b.dataset.tab); });
-$('#fab').onclick = () => tab === 'lots' ? lotForm() : watchForm();
+$('#fab').onclick = () => tab === 'lots' ? lotForm() : watchForm(null, null, tab === 'owned' ? 'en_propiedad' : 'comprado');
 // Botón «atrás» de Android cierra la ficha en lugar de salir de la app
 window.addEventListener('popstate', () => { if (!$('#sheet').hidden) { requestCloseSheet(); history.pushState(null, ''); } else if (openWatchId) { closeWatch(); history.pushState(null, ''); } });
 
-$$('.tabs button').forEach(b => { $('span', b).innerHTML = ic({ watches: 'watch', lots: 'box', finance: 'chart', settings: 'settings' }[b.dataset.tab]); });
+$$('.tabs button').forEach(b => { $('span', b).innerHTML = ic({ watches: 'watch', lots: 'box', owned: 'heart', finance: 'chart', settings: 'settings' }[b.dataset.tab]); });
 
 (async function init() {
   db = await openDB();
