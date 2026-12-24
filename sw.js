@@ -19,7 +19,8 @@ self.addEventListener('fetch', e => {
   e.respondWith(
     fetch(e.request)
       .then(res => {
-        if (res.ok && new URL(e.request.url).origin === location.origin) {
+        const url = new URL(e.request.url);
+        if (res.ok && url.origin === location.origin && !url.search) {
           const copy = res.clone();
           caches.open(CACHE).then(c => c.put(e.request, copy));
         }

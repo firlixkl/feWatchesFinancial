@@ -618,8 +618,8 @@ function closeWatch() {
 function refresh() { openWatchId ? openWatch(openWatchId) : render(); }
 
 // ───────────────────────── Precio de mercado (Chrono24) ─────────────────────────
-// Chrono24 no tiene API de consulta: la app solo abre su buscador con los datos del reloj
-// y tú apuntas lo que ves. Los precios van dentro del propio reloj (w.prices), así que entran en la copia.
+// Chrono24 no tiene API de consulta: la app solo abre su buscador con los datos del reloj,
+// y tú apuntas lo que ves o compartes el anuncio con FeWatches. Los precios van dentro del propio reloj (w.prices), así que entran en la copia.
 const C24_URL = 'https://www.chrono24.es/search/index.htm';
 const C24_CONDITION = { 'Nuevo': 101, 'Como nuevo': 1301, 'Muy bueno': 1302, 'Bueno': 1306, 'Aceptable': 1303, 'No funciona': 1305 };
 const C24_MOVEMENT = { 'Automático': 1, 'Manual': 2, 'Cuarzo': 3 };
@@ -647,6 +647,8 @@ function c24Url(w) {
   if (!query) return null;
   return C24_URL + '?' + new URLSearchParams([['dosearch', 'true'], ['query', query], ...parts.flatMap(p => p.params)]);
 }
+const c24Link = (w, url, cl = '') => `<a class="btn ${cl}" href="${esc(url)}" data-c24="${w.id}" target="_blank" rel="noopener noreferrer">Buscar en Chrono24</a>`;
+const adsMean = ads => ads.length ? Math.round(ads.reduce((a, x) => a + x, 0) / ads.length * 100) / 100 : 0;
 const pricesOf = w => (w.prices || []).slice().sort((a, b) => a.date.localeCompare(b.date));
 // Apunta un precio; si ya había uno de ese día, lo sustituye
 function putPrice(w, date, v, ads) {
@@ -673,9 +675,10 @@ function marketHTML(w) {
     ${parts.length && url ? `<div class="small muted" style="margin:12px 0 6px">Se busca con estos datos de la ficha. Si salen pocos anuncios, toca alguno para quitarlo.</div>
       <div class="chips wrap">${parts.map(p => `<button class="chip ${p.on ? 'on' : ''}" aria-pressed="${p.on}" data-act="c24part" data-part="${p.key}">${esc(p.label)}</button>`).join('')}</div>` : ''}
     <div class="btnrow" style="margin-top:12px">
-      ${url ? `<a class="btn" href="${esc(url)}" target="_blank" rel="noopener noreferrer">Ver en Chrono24</a>` : ''}
+      ${url ? c24Link(w, url) : ''}
       <button class="btn primary" data-act="price">Apuntar precio</button>
     </div>
+    ${url ? '<div class="small muted" style="margin-top:8px">Cuando veas un anuncio parecido, dale a Compartir y elige FeWatches: el precio llega solo a este reloj.</div>' : ''}
     ${url ? '' : '<div class="small muted" style="margin-top:8px">Pon la marca y el modelo en la ficha para poder buscarlo en Chrono24.</div>'}
     ${ps.length ? `<details class="tbl"><summary>Ver precios apuntados (${ps.length})</summary><table><tr><th>Fecha</th><th class="r">Precio</th><th class="r">Cambio</th><th></th></tr>
       ${ps.map((p, i) => { const ch = i ? p.v - ps[i - 1].v : null; return `<tr><td>${fmtDate(p.date)}</td><td class="r">${eur(p.v)}</td><td class="r ${cls(ch ?? 0)}">${ch == null ? '—' : eurSigned(ch)}</td><td class="r"><button class="del" data-act="price" data-price="${esc(p.id)}" aria-label="Editar el precio del ${fmtDate(p.date)}">${ic('edit')}</button></td></tr>`; }).reverse().join('')}</table></details>` : ''}
@@ -711,18 +714,20 @@ function priceForm(w, entry) {
   const d0 = draft?.watchId === w.id ? draft : null;
   const ads = d0?.ads || entry?.ads || (entry ? [entry.v] : []);
   const url = c24Url(w);
+  // Tres huecos, o uno más de los que ya haya si has compartido más anuncios ese día
+  const slots = Array.from({ length: Math.max(3, ads.length + 1) }, (_, i) => i + 1);
   const mean = form => {
-    const v = [1, 2, 3].map(i => num(form['p' + i].value)).filter(x => x > 0);
-    return { ads: v, v: v.length ? Math.round(v.reduce((a, x) => a + x, 0) / v.length * 100) / 100 : 0 };
+    const v = slots.map(i => num(form['p' + i].value)).filter(x => x > 0);
+    return { ads: v, v: adsMean(v) };
   };
   sheet(`
     <h2>${entry ? 'Editar precio' : 'Apuntar precio'} · ${esc(watchName(w))}</h2>
     <form class="form" autocomplete="off">
-      <div class="hint">Pon el precio de uno, dos o tres anuncios parecidos al tuyo. Se guarda la media.</div>
-      ${[1, 2, 3].map(i => money('p' + i, `Anuncio ${i} (€)`, ads[i - 1])).join('')}
+      <div class="hint">Pon el precio de uno o varios anuncios parecidos al tuyo. Se guarda la media.</div>
+      ${slots.map(i => money('p' + i, `Anuncio ${i} (€)`, ads[i - 1])).join('')}
       ${input('date', 'Fecha', d0?.date || entry?.date || today(), `type="date" required max="${today()}"`)}
       <div class="full" aria-live="polite">Precio medio: <b class="num" id="meanOut"></b></div>
-      ${url ? `<a class="btn full" href="${esc(url)}" target="_blank" rel="noopener noreferrer">Ver en Chrono24</a>` : ''}
+      ${url ? c24Link(w, url, 'full') : ''}
       <div class="full">${buttons()}</div>
       ${entry ? delBtn : ''}
     </form>`,
@@ -743,7 +748,7 @@ function priceForm(w, entry) {
       const show = () => { const m = mean(form); $('#meanOut', panel).textContent = m.v ? eur(m.v) : '—'; };
       form.addEventListener('input', () => {
         show();
-        if (!entry) localStorage.setItem(PRICE_DRAFT_KEY, JSON.stringify({ watchId: w.id, ads: [1, 2, 3].map(i => form['p' + i].value), date: form.date.value, at: Date.now() }));
+        if (!entry) localStorage.setItem(PRICE_DRAFT_KEY, JSON.stringify({ watchId: w.id, ads: slots.map(i => form['p' + i].value), date: form.date.value, at: Date.now() }));
       });
       show();
       const b = $('[data-del]', panel);
@@ -754,6 +759,83 @@ function priceForm(w, entry) {
         await saveWatch(w); close(); toast('Precio borrado'); refresh();
       };
     }, { onCancel: () => { if (!entry) clearPriceDraft(); } });
+}
+
+// ───────────────────────── Anuncios compartidos con la app ─────────────────────────
+// Android abre la app con ?share_text=… (share_target del manifest). Chrono24 comparte tres líneas: nombre, precio y enlace.
+const SHARE_KEY = 'fewatches-share', C24_FROM_KEY = 'fewatches-c24-from';
+const readLocal = k => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
+function parseAd(text) {
+  const clean = String(text || '').replace(/https?:\/\/\S+/g, '').trim();
+  const n = '\\d+(?:[.,\\u00a0\\u202f]\\d+)*', gap = '[^\\S\\n]*';
+  const found = [...clean.matchAll(new RegExp(`(?:€|EUR)${gap}(${n})|(${n})${gap}(?:€|EUR)`, 'gi'))];
+  const hit = found[found.length - 1];   // el nombre va delante y también puede llevar números
+  let raw = hit ? hit[1] || hit[2] : '';
+  if (/^\d{1,3}(,\d{3})+$/.test(raw)) raw = raw.replace(/,/g, '');   // 1,249 con formato inglés
+  const title = (hit ? clean.slice(0, hit.index) : clean).split('\n').map(x => x.trim()).filter(Boolean)[0] || '';
+  return { title, price: num(raw) };
+}
+// Recoge lo compartido y limpia la dirección, para que recargar no lo reciba dos veces
+function takeShare() {
+  const q = new URLSearchParams(location.search);
+  const text = ['share_title', 'share_text', 'share_url'].map(k => q.get(k)).filter(Boolean).join('\n');
+  if (!text) return;
+  localStorage.setItem(SHARE_KEY, JSON.stringify({ text, at: Date.now() }));
+  history.replaceState(null, '', location.pathname);
+}
+function shareForm(share, done) {
+  const ad = parseAd(share.text);
+  const clear = () => localStorage.removeItem(SHARE_KEY);
+  const owned = S.watches.filter(w => STATUSES[w.status]?.owned).sort((a, b) => watchName(a).localeCompare(watchName(b)));
+  if (!owned.length) { clear(); toast('No tienes relojes en propiedad donde guardar el precio'); return done(); }
+  // El reloj desde el que abriste Chrono24 en las últimas 24 horas
+  const from = readLocal(C24_FROM_KEY);
+  const target = from && Date.now() - from.at < 86400000 && owned.find(w => w.id === from.id);
+  const pick = target || (owned.length === 1 ? owned[0] : null);
+  const name = w => watchName(w) + (w.reference ? ' · ' + w.reference : '');
+  // Los anuncios del mismo día se suman a la media, también los que estabas apuntando a mano
+  const adsToday = id => {
+    const w = owned.find(x => x.id === id), d = getPriceDraft();
+    const drafted = d && d.watchId === id && d.date === today() ? d.ads.map(num).filter(x => x > 0) : [];
+    return [...((w?.prices || []).find(p => p.date === today())?.ads || []), ...drafted];
+  };
+  sheet(`
+    <h2>Anuncio recibido</h2>
+    <form class="form" autocomplete="off">
+      ${ad.title ? `<div class="full">${esc(ad.title)}</div>` : ''}
+      ${ad.price ? '' : '<div class="hint">No he encontrado un precio en euros en el anuncio. Escríbelo tú.</div>'}
+      ${money('price', 'Precio del anuncio (€)', ad.price || '', true)}
+      <label class="full">Guardar en<select name="watch" required>${pick ? '' : '<option value="">Elige el reloj…</option>'}
+        ${owned.map(w => `<option value="${w.id}" ${w === pick ? 'selected' : ''}>${esc(name(w))}</option>`).join('')}</select></label>
+      <div class="hint" id="shareInfo" aria-live="polite"></div>
+      <div class="full">${buttons('Guardar precio')}</div>
+    </form>`,
+    async d => {
+      const w = owned.find(x => x.id === d.watch), v = num(d.price);
+      if (!w) { toast('Elige el reloj'); return false; }
+      if (!(v > 0)) { toast('Pon el precio del anuncio'); return false; }
+      const ads = [...adsToday(w.id), v];
+      putPrice(w, today(), adsMean(ads), ads);
+      syncValue(w);
+      await saveWatch(w);
+      clear(); if (getPriceDraft()?.watchId === w.id) clearPriceDraft();
+      await openWatch(w.id);
+      $('#market').scrollIntoView();
+      toast(ads.length > 1 ? `Guardado. Media de hoy: ${eur(adsMean(ads))}` : 'Precio guardado');
+      setTimeout(done, 50);
+    },
+    panel => {
+      const form = $('form', panel);
+      const show = () => {
+        const w = owned.find(x => x.id === form.watch.value), v = num(form.price.value), prev = adsToday(w?.id);
+        const old = (w?.prices || []).find(p => p.date === today());
+        $('#shareInfo', panel).textContent = !w || !(v > 0) ? ''
+          : prev.length ? `Hoy ya tienes ${prev.length === 1 ? '1 anuncio' : prev.length + ' anuncios'} (${prev.map(eur).join(', ')}). Con este, la media queda en ${eur(adsMean([...prev, v]))}.`
+          : old ? `Sustituye los ${eur(old.v)} que pusiste hoy a mano.`
+          : `Será el precio de mercado de hoy.`;
+      };
+      form.addEventListener('input', show); show();
+    }, { guard: () => confirm('¿Descartar este anuncio?'), onCancel: () => { clear(); done(); } });
 }
 
 // ───────────────────────── Formularios ─────────────────────────
@@ -1602,11 +1684,13 @@ async function wipe() {
   if (!confirm('¿Borrar TODO? Haz antes una copia si la quieres conservar.')) return;
   if (prompt('Escribe BORRAR para confirmar') !== 'BORRAR') return;
   for (const s of STORES) await dbClear(s);
-  clearDraft(); clearPriceDraft(); photoURL.clear(); await loadAll(); toast('Datos borrados'); setTab('watches');
+  clearDraft(); clearPriceDraft(); localStorage.removeItem(SHARE_KEY); photoURL.clear(); await loadAll(); toast('Datos borrados'); setTab('watches');
 }
 
 // ───────────────────────── Arranque ─────────────────────────
 document.addEventListener('click', e => {
+  const c24 = e.target.closest('[data-c24]');
+  if (c24) localStorage.setItem(C24_FROM_KEY, JSON.stringify({ id: c24.dataset.c24, at: Date.now() }));
   const o = e.target.closest('[data-open]'); if (o && !e.target.closest('#detail')) return openWatch(o.dataset.open);
   const a = e.target.closest('[data-act]'); if (!a || e.target.closest('#detail') || e.target.closest('#sheet')) return;
   if (a.dataset.act === 'export') exportData();
@@ -1619,17 +1703,24 @@ window.addEventListener('popstate', () => { if (!$('#sheet').hidden) { requestCl
 
 $$('.tabs button').forEach(b => { $('span', b).innerHTML = ic({ watches: 'watch', lots: 'box', owned: 'heart', finance: 'chart', settings: 'settings' }[b.dataset.tab]); });
 
+// Reabre lo que se quedó a medias si Android cerró la app
+async function resumeDrafts() {
+  const draft = getDraft();
+  if (draft && Date.now() - draft.at < 7 * 86400000) { watchForm(null, draft); toast('He recuperado el reloj que estabas editando'); return; }
+  if (draft) clearDraft();
+  const pd = getPriceDraft(), pw = pd && S.watches.find(w => w.id === pd.watchId);
+  if (pw && Date.now() - pd.at < 7 * 86400000) { await openWatch(pw.id); priceForm(pw); toast('He recuperado el precio que estabas apuntando'); }
+  else if (pd) clearPriceDraft();
+}
+
 (async function init() {
   db = await openDB();
   await loadAll();
   if (navigator.storage?.persist) navigator.storage.persist();
+  takeShare();
   history.pushState(null, '');
   render();
-  const draft = getDraft();
-  if (draft && Date.now() - draft.at < 7 * 86400000) { watchForm(null, draft); toast('He recuperado el reloj que estabas editando'); }
-  else if (draft) clearDraft();
-  const pd = getPriceDraft(), pw = pd && S.watches.find(w => w.id === pd.watchId);
-  if (pw && Date.now() - pd.at < 7 * 86400000) { if (!currentSheet) { await openWatch(pw.id); priceForm(pw); toast('He recuperado el precio que estabas apuntando'); } }
-  else if (pd) clearPriceDraft();
+  const share = readLocal(SHARE_KEY);
+  if (share) shareForm(share, resumeDrafts); else await resumeDrafts();
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
 })();
